@@ -278,6 +278,7 @@ loop:
 			restoreTerminal()
 
 			if list.Host == "" && !authed && hasSudoWord(items[selected].Do) {
+				_, _ = io.WriteString(t, "\n")
 				if authErr := r.Auth(ctx); authErr != nil {
 					if err := enterRawAndDrain(); err != nil {
 						return err

@@ -293,7 +293,7 @@ func (t *TTY) Edit(prompt, text string) (string, error) {
 		return "", fmt.Errorf("create edit pipe: %w", err)
 	}
 
-	cmd := exec.Command("/bin/bash", "--norc", "-p", "-c", editScript, "sudoify", text, prompt)
+	cmd := editCmd(text, prompt)
 	cmd.Stdin = t.in
 	cmd.Stdout = t.out
 	cmd.Stderr = t.out

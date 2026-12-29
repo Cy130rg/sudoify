@@ -39,8 +39,9 @@ type Screen struct {
 //   - The title line always starts with the place ("[on HOST]" or "[here]")
 //     before anything from the title, and the place is never cut; if it does
 //     not fit whole on the line, Fits is false.
-//   - The chosen command and its reason are shown whole over as many lines as
-//     they need, with every character kept.
+//   - The chosen command and its reason (or "(no reason given)" when empty)
+//     are shown whole over as many lines as they need, with every character
+//     kept.
 //   - All other commands get one line and may end in "…".
 //   - If the chosen command and its reason do not fit on screen together, Rows
 //     says so instead of showing only part of them (Fits is false), cuts the
@@ -127,7 +128,7 @@ func buildHeader(state State, cols int) ([]string, bool) {
 	items := state.List.Items
 	done := 0
 	for i := range items {
-		if i < len(state.Statuses) && state.Statuses[i] != core.Pending {
+		if i < len(state.Statuses) && state.Statuses[i] == core.OK {
 			done++
 		}
 	}
@@ -180,18 +181,21 @@ func buildFooterTail(state State, cols int) (string, string) {
 	return note, keys
 }
 
-func wrapReason(reason string, cols int) ([]string, bool) {
+const noReasonText = "(no reason given)"
+
+func reasonText(reason string) string {
 	if reason == "" {
-		return []string{""}, true
+		return noReasonText
 	}
-	return wrapWithPrefix("Why: ", reason, cols)
+	return reason
+}
+
+func wrapReason(reason string, cols int) ([]string, bool) {
+	return wrapWithPrefix("Why: ", reasonText(reason), cols)
 }
 
 func truncatedReason(reason string, cols int) string {
-	if reason == "" {
-		return ""
-	}
-	return truncate("Why: "+reason, cols)
+	return truncate("Why: "+reasonText(reason), cols)
 }
 
 func statusMark(statuses []core.Status, idx int) string {

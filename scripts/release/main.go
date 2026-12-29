@@ -42,6 +42,7 @@ var (
 	releaseTargets = []target{
 		{goos: "linux", goarch: "amd64"},
 		{goos: "linux", goarch: "arm64"},
+		{goos: "darwin", goarch: "arm64"},
 	}
 	// docPages is the single list of user documentation pages shipped in each
 	// release archive under mode 0644. Any missing or non-regular page stops
@@ -183,6 +184,10 @@ func buildRelease(ctx context.Context, srcDir, version, outDir string) ([]sumRec
 			return nil, fmt.Errorf("write archive %s: %w", archiveName, err)
 		}
 		archiveRecords = append(archiveRecords, sumRecord{sumHex: sumHex, name: archiveName})
+
+		if tgt.goos != "linux" {
+			continue
+		}
 
 		debName := fmt.Sprintf("sudoify_%s.deb", tgt.goarch)
 		debPath := filepath.Join(outDir, debName)

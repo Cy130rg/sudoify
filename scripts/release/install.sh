@@ -127,20 +127,29 @@ check_links() {
 	return 0
 }
 
+# move_over puts $1 in the place of $2, never into the folder that $2 links to.
+move_over() {
+	if [ "$(uname -s)" = "Darwin" ]; then
+		mv -h "$1" "$2"
+	else
+		mv -T "$1" "$2"
+	fi
+}
+
 switch_links() {
 	ver="$1"
 
 	TMP_CURRENT="$LIB_DIR/.current-tmp-$$"
 	rm -f "$TMP_CURRENT"
 	ln -s "$ver" "$TMP_CURRENT"
-	mv -T "$TMP_CURRENT" "$CURRENT_LINK"
+	move_over "$TMP_CURRENT" "$CURRENT_LINK"
 	TMP_CURRENT=""
 
 	if [ -d "$LIB_DIR/$ver/docs" ] && [ ! -L "$LIB_DIR/$ver/docs" ]; then
 		TMP_DOCS="$LIB_DIR/.docs-tmp-$$"
 		rm -f "$TMP_DOCS"
 		ln -s "current/docs" "$TMP_DOCS"
-		mv -T "$TMP_DOCS" "$DOCS_LINK"
+		move_over "$TMP_DOCS" "$DOCS_LINK"
 		TMP_DOCS=""
 	elif [ -L "$DOCS_LINK" ]; then
 		rm -f "$DOCS_LINK"
@@ -149,7 +158,7 @@ switch_links() {
 	TMP_BIN="$BIN_DIR/.sudoify-tmp-$$"
 	rm -f "$TMP_BIN"
 	ln -s "../lib/sudoify/current/sudoify" "$TMP_BIN"
-	mv -T "$TMP_BIN" "$BIN_LINK"
+	move_over "$TMP_BIN" "$BIN_LINK"
 	TMP_BIN=""
 }
 
@@ -326,7 +335,7 @@ else
 	fi
 	copy_docs_dir "$SRC_DIR/docs" "$TMP_STAGE/docs" 0
 	chmod 0755 "$TMP_STAGE"
-	mv -T "$TMP_STAGE" "$VERSION_DIR"
+	move_over "$TMP_STAGE" "$VERSION_DIR"
 	TMP_STAGE=""
 fi
 

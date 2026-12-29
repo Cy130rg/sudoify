@@ -549,3 +549,36 @@ func TestConcurrentNext(t *testing.T) {
 		t.Fatalf("expected empty dir, found %d entries", len(entries))
 	}
 }
+
+// Next must hold the folder's lock from reading to removing: on macOS several
+// processes can remove the same file and each is told that it worked.
+func TestNextWaitsForTheLock(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "keep")
+	if err := keep.Save(dir, core.List{Title: "one", From: "/srv/app", Items: []core.Item{{Do: "echo one"}}}); err != nil {
+		t.Fatalf("Save: %v", err)
+	}
+	other, err := os.Open(dir)
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	defer func() { _ = other.Close() }()
+	if err := syscall.Flock(int(other.Fd()), syscall.LOCK_EX); err != nil {
+		t.Fatalf("Flock: %v", err)
+	}
+	got := make(chan bool, 1)
+	go func() {
+		_, _, ok, err := keep.Next(dir)
+		got <- ok && err == nil
+	}()
+	select {
+	case <-got:
+		t.Fatal("Next returned while another process held the lock")
+	case <-time.After(100 * time.Millisecond):
+	}
+	if err := syscall.Flock(int(other.Fd()), syscall.LOCK_UN); err != nil {
+		t.Fatalf("Flock unlock: %v", err)
+	}
+	if !<-got {
+		t.Fatal("Next did not return the list once the lock was free")
+	}
+}

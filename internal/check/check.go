@@ -15,8 +15,9 @@ import (
 //
 // Checks run in order and return on the first fault:
 //  1. The list must contain at least one command.
-//  2. Every command must contain only printable ASCII characters (' ' to '~')
-//     and no run of three or more consecutive spaces (including inside quotes).
+//  2. Every command must be non-empty (not empty or only spaces), contain
+//     only printable ASCII characters (' ' to '~'), and have no run of three
+//     or more consecutive spaces (including inside quotes).
 //  3. The title and each reason must be valid UTF-8 with no control characters
 //     (Cc), no format characters (Cf), no line separators (Zl), and no
 //     paragraph separators (Zp).
@@ -54,6 +55,9 @@ func List(list core.List) error {
 }
 
 func checkCommand(n int, cmd string) error {
+	if strings.Trim(cmd, " ") == "" {
+		return fmt.Errorf("command %d: it is empty", n)
+	}
 	spaces := 0
 	for pos := 0; pos < len(cmd); {
 		r, size := utf8.DecodeRuneInString(cmd[pos:])

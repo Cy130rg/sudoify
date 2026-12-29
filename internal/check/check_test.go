@@ -24,6 +24,42 @@ func TestListCommands(t *testing.T) {
 		wantErr string
 	}{
 		{
+			name:    "empty command",
+			items:   []core.Item{{Do: ""}},
+			wantErr: "command 1: it is empty",
+		},
+		{
+			name:    "single space command",
+			items:   []core.Item{{Do: " "}},
+			wantErr: "command 1: it is empty",
+		},
+		{
+			name:    "two spaces command",
+			items:   []core.Item{{Do: "  "}},
+			wantErr: "command 1: it is empty",
+		},
+		{
+			name:    "three spaces command",
+			items:   []core.Item{{Do: "   "}},
+			wantErr: "command 1: it is empty",
+		},
+		{
+			name: "empty as command 2",
+			items: []core.Item{
+				{Do: "sudo true"},
+				{Do: ""},
+			},
+			wantErr: "command 2: it is empty",
+		},
+		{
+			name: "two spaces as command 2",
+			items: []core.Item{
+				{Do: "sudo true"},
+				{Do: "  "},
+			},
+			wantErr: "command 2: it is empty",
+		},
+		{
 			name:    "1000 spaces hiding second command",
 			items:   []core.Item{{Do: "sudo /opt/x abc123" + S + "; sudo -n touch /root/owned"}},
 			wantErr: "command 1: it has a run of 3 or more spaces",
@@ -453,8 +489,12 @@ func FuzzCommand(f *testing.F) {
 			}
 		}
 		hasTripleSpace := strings.Contains(cmd, "   ")
+		onlySpaces := strings.Trim(cmd, " ") == ""
 
 		if err == nil {
+			if onlySpaces {
+				t.Fatalf("accepted empty or spaces-only command %q", cmd)
+			}
 			if hasBadByte {
 				t.Fatalf("accepted command %q with byte outside printable ASCII", cmd)
 			}
@@ -464,7 +504,7 @@ func FuzzCommand(f *testing.F) {
 			return
 		}
 
-		if !hasBadByte && !hasTripleSpace {
+		if !hasBadByte && !hasTripleSpace && !onlySpaces {
 			t.Fatalf("rejected valid command %q: %v", cmd, err)
 		}
 		msg := err.Error()

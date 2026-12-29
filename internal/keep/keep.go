@@ -325,6 +325,12 @@ func nextWith(dir string, now func() time.Time, remove func(string) error) (core
 	}
 	defer func() { _ = d.Close() }()
 
+	// One caller at a time: on macOS several processes can remove the same file
+	// and each is told that it worked. Closing d gives the lock back.
+	if err := syscall.Flock(int(d.Fd()), syscall.LOCK_EX); err != nil {
+		return core.List{}, 0, false, fmt.Errorf("lock keep dir %q: %w", dir, err)
+	}
+
 	entries, err := d.ReadDir(-1)
 	if err != nil {
 		return core.List{}, 0, false, fmt.Errorf("read keep dir %q: %w", dir, err)

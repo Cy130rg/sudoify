@@ -1,29 +1,5 @@
 # Using sudoify
 
-## Example
-
-```sh
-sudoify --title "Install the report timer" \
-  --do "sudo install -m 644 report.timer /etc/systemd/system/" --why "puts the timer where systemd looks" \
-  --do "sudo systemctl daemon-reload" --why "makes systemd read it" \
-  --do "sudo systemctl enable --now report.timer" --why "starts it, now and after a restart"
-```
-
-In a terminal, that gives:
-
-```text
-[here] Install the report timer  0/3 done
->   1. sudo install -m 644 report.timer /etc/systemd/system/
-    2. sudo systemctl daemon-reload
-    3. sudo systemctl enable --now report.timer
-
-Why: puts the timer where systemd looks
-
-Enter run | r rerun | s skip | e edit | j/k move | q quit
-```
-
-Each command runs in a new `bash` in the folder where `sudoify` was called. If a command fails, the list goes on to the next one.
-
 ## Keys
 
 - `Enter` — run the chosen command
@@ -32,6 +8,8 @@ Each command runs in a new `bash` in the folder where `sudoify` was called. If a
 - `e` — edit the chosen command before running it
 - `Up` / `Down` or `k` / `j` — move through the list
 - `q`, `Esc`, or `Ctrl-C` — quit
+
+Each command runs in a new `bash` in the folder where `sudoify` was called. On a Mac that is the `bash` that comes with macOS, version 3.2. If a command fails, the list goes on to the next one.
 
 ## How an AI uses it
 
@@ -47,9 +25,7 @@ To tell your AI how to use it, add these lines to its instructions file:
 
 > When a step needs `sudo` or my own hands, don't paste commands. Run `sudoify --title "..." --do "COMMAND" --why "REASON"`, with one `--do` and `--why` per step, then ask me to type `sudoify` in a terminal. How to use it well: `GUIDE`.
 
-`GUIDE` is the place of this page on your computer; the README lists it for each way to install.
-
-The full page for your AI is [docs/for-your-ai.md](for-your-ai.md).
+`GUIDE` is the place of [the page for your AI](for-your-ai.md) on your computer; the [README](../README.md#install) lists it for each way to install.
 
 ## `--host`
 
@@ -95,6 +71,14 @@ With Homebrew write the full path, because the new window doesn't look in Homebr
 ```json
 {"window_cmd": ["xterm", "-e", "/home/linuxbrew/.linuxbrew/bin/sudoify"]}
 ```
+
+On a Mac, also with the full path:
+
+```json
+{"window_cmd": ["open", "-a", "Terminal", "/opt/homebrew/bin/sudoify"]}
+```
+
+When the list is done, Terminal keeps the window open. Close it yourself. If you installed without root, write the path that `command -v sudoify` prints there.
 
 `window_cmd` is optional and is the only setting.
 

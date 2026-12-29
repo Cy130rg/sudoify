@@ -235,7 +235,7 @@ func TestRowsWideRunesMarksAndKeptFolderEscaping(t *testing.T) {
 	}
 
 	joined := strings.Join(screen.Lines, "\n")
-	for _, want := range []string{"3/5 done", "✓", "✗", "–", "…", "2026-05-01 12:30 UTC"} {
+	for _, want := range []string{"1/5 done", "✓", "✗", "–", "…", "2026-05-01 12:30 UTC"} {
 		if !strings.Contains(joined, want) {
 			t.Fatalf("screen missing %q:\n%s", want, joined)
 		}
@@ -446,7 +446,7 @@ func TestRowsCommandAndReasonDoNotFitTogether(t *testing.T) {
 		reason := strings.Repeat("why1234567", 18)[:175] // 3 lines at 80 cols (prefix "Why: " = 5)
 		tooLongMsg := "(too long to show whole here: make the window larger, or skip it)"
 
-		// With an empty reason at 8x80, avail is 5 and the 3-line command fits with 1 blank reason line.
+		// With an empty reason at 8x80, avail is 5 and the 3-line command fits with 1 reason line.
 		aloneState := view.State{
 			List: core.List{
 				Title: "Tight",
@@ -617,7 +617,7 @@ func TestRowsWideReasonWrapsWithinWindow(t *testing.T) {
 	}
 }
 
-func TestRowsEmptyReasonSingleBlankLine(t *testing.T) {
+func TestRowsEmptyReasonShowsPlaceholder(t *testing.T) {
 	t.Run("when command fits", func(t *testing.T) {
 		items := make([]core.Item, 7)
 		statuses := make([]core.Status, 7)
@@ -644,8 +644,8 @@ func TestRowsEmptyReasonSingleBlankLine(t *testing.T) {
 		if len(screen.Lines) != 10 {
 			t.Fatalf("len(Lines) = %d, want 10", len(screen.Lines))
 		}
-		if got := screen.Lines[len(screen.Lines)-3]; got != "" {
-			t.Fatalf("empty reason line = %q, want empty string", got)
+		if got, want := screen.Lines[len(screen.Lines)-3], "Why: (no reason given)"; got != want {
+			t.Fatalf("empty reason line = %q, want %q", got, want)
 		}
 		if prev := screen.Lines[len(screen.Lines)-4]; !strings.Contains(prev, "6. echo item 6") {
 			t.Fatalf("line above empty reason = %q, want item 6 (no blank list padding)", prev)
@@ -653,8 +653,29 @@ func TestRowsEmptyReasonSingleBlankLine(t *testing.T) {
 		if note := screen.Lines[len(screen.Lines)-2]; note != "ready" {
 			t.Fatalf("note line = %q, want %q", note, "ready")
 		}
-		if strings.Contains(strings.Join(screen.Lines, "\n"), "Why:") {
-			t.Fatalf("screen unexpectedly contains Why: %q", screen.Lines)
+	})
+
+	t.Run("when command has a reason", func(t *testing.T) {
+		state := view.State{
+			List: core.List{
+				Title: "With reason",
+				Items: []core.Item{{Do: "sudo systemctl daemon-reload", Why: "reload unit files"}},
+			},
+			Statuses: []core.Status{core.Pending},
+			Selected: 0,
+		}
+		screen, err := view.Rows(state, 8, 60)
+		if err != nil {
+			t.Fatalf("Rows error = %v", err)
+		}
+		if !screen.Fits {
+			t.Fatalf("Fits = false, want true; lines=%q", screen.Lines)
+		}
+		if got, want := screen.Lines[len(screen.Lines)-3], "Why: reload unit files"; got != want {
+			t.Fatalf("reason line = %q, want %q", got, want)
+		}
+		if strings.Contains(strings.Join(screen.Lines, "\n"), "(no reason given)") {
+			t.Fatalf("screen unexpectedly contains placeholder: %q", screen.Lines)
 		}
 	})
 
@@ -684,8 +705,8 @@ func TestRowsEmptyReasonSingleBlankLine(t *testing.T) {
 		if len(screen.Lines) != 6 {
 			t.Fatalf("len(Lines) = %d, want 6", len(screen.Lines))
 		}
-		if got := screen.Lines[len(screen.Lines)-3]; got != "" {
-			t.Fatalf("empty reason line = %q, want empty string", got)
+		if got, want := screen.Lines[len(screen.Lines)-3], "Why: (no reason given)"; got != want {
+			t.Fatalf("empty reason line = %q, want %q", got, want)
 		}
 		if prev := screen.Lines[len(screen.Lines)-4]; !strings.Contains(prev, "2. echo item 2") {
 			t.Fatalf("line above empty reason = %q, want item 2 (no blank list padding)", prev)
@@ -693,12 +714,9 @@ func TestRowsEmptyReasonSingleBlankLine(t *testing.T) {
 		if note := screen.Lines[len(screen.Lines)-2]; note != "ready" {
 			t.Fatalf("note line = %q, want %q", note, "ready")
 		}
-		if strings.Contains(strings.Join(screen.Lines, "\n"), "Why:") {
-			t.Fatalf("screen unexpectedly contains Why: %q", screen.Lines)
-		}
 	})
 
-	t.Run("empty reason counts toward available rows", func(t *testing.T) {
+	t.Run("empty reason wraps and counts toward Fits", func(t *testing.T) {
 		// Prefix ">   1. " has width 7; 83 'a's wraps to 3 lines at cols=40 (33 + 40 + 10).
 		cmd := strings.Repeat("a", 83)
 		state := view.State{
@@ -710,13 +728,16 @@ func TestRowsEmptyReasonSingleBlankLine(t *testing.T) {
 			Selected: 0,
 		}
 
-		// At 6x40, avail = 6 - 1 - 2 = 3; 3 command lines + 1 blank reason line = 4 > 3.
+		// At 6x40, avail = 6 - 1 - 2 = 3; 3 command lines + 1 reason line = 4 > 3.
 		tight, err := view.Rows(state, 6, 40)
 		if err != nil {
 			t.Fatalf("Rows(6, 40) error = %v", err)
 		}
 		if tight.Fits {
 			t.Fatalf("Rows(6, 40) Fits = true, want false; lines=%q", tight.Lines)
+		}
+		if got, want := tight.Lines[len(tight.Lines)-3], "Why: (no reason given)"; got != want {
+			t.Fatalf("Rows(6, 40) reason line = %q, want %q", got, want)
 		}
 
 		// At 7x40, avail = 7 - 1 - 2 = 4; 3 + 1 == 4.
@@ -730,5 +751,115 @@ func TestRowsEmptyReasonSingleBlankLine(t *testing.T) {
 		if got := joinedSelected(t, fit.Lines); got != "1. "+cmd {
 			t.Fatalf("joined selected = %q, want %q", got, "1. "+cmd)
 		}
+		if got, want := fit.Lines[len(fit.Lines)-3], "Why: (no reason given)"; got != want {
+			t.Fatalf("Rows(7, 40) reason line = %q, want %q", got, want)
+		}
+
+		// At cols=15, "Why: (no reason given)" (22 cols) wraps across 2 lines.
+		narrowState := view.State{
+			List: core.List{
+				Title: "Narrow",
+				Items: []core.Item{{Do: "echo hi", Why: ""}},
+			},
+			Statuses: []core.Status{core.Pending},
+			Selected: 0,
+		}
+		narrowTight, err := view.Rows(narrowState, 5, 15)
+		if err != nil {
+			t.Fatalf("Rows(5, 15) error = %v", err)
+		}
+		if narrowTight.Fits {
+			t.Fatalf("Rows(5, 15) Fits = true, want false; lines=%q", narrowTight.Lines)
+		}
+		for i, line := range narrowTight.Lines {
+			if w := displayWidth(line); w > 15 {
+				t.Fatalf("Rows(5, 15) line %d width %d > 15: %q", i, w, line)
+			}
+		}
+		if got, want := narrowTight.Lines[len(narrowTight.Lines)-3], "Why: (no reas…"; got != want {
+			t.Fatalf("Rows(5, 15) fallback reason line = %q, want %q", got, want)
+		}
+
+		narrowFit, err := view.Rows(narrowState, 6, 15)
+		if err != nil {
+			t.Fatalf("Rows(6, 15) error = %v", err)
+		}
+		if !narrowFit.Fits {
+			t.Fatalf("Rows(6, 15) Fits = false, want true; lines=%q", narrowFit.Lines)
+		}
+		for i, line := range narrowFit.Lines {
+			if w := displayWidth(line); w > 15 {
+				t.Fatalf("Rows(6, 15) line %d width %d > 15: %q", i, w, line)
+			}
+		}
+		gotWhy, whyLineCount := joinedReason(t, narrowFit.Lines)
+		if gotWhy != "(no reason given)" || whyLineCount != 2 {
+			t.Fatalf("Rows(6, 15) reason = (%q, %d lines), want (%q, 2 lines)", gotWhy, whyLineCount, "(no reason given)")
+		}
+
+		veryNarrow, err := view.Rows(narrowState, 10, 5)
+		if err != nil {
+			t.Fatalf("Rows(10, 5) error = %v", err)
+		}
+		if veryNarrow.Fits {
+			t.Fatalf("Rows(10, 5) Fits = true, want false; lines=%q", veryNarrow.Lines)
+		}
+		if got, want := veryNarrow.Lines[len(veryNarrow.Lines)-3], "Why…"; got != want {
+			t.Fatalf("Rows(10, 5) fallback reason line = %q, want %q", got, want)
+		}
 	})
+}
+
+func TestRowsDoneCountOnlyCountsOK(t *testing.T) {
+	tests := []struct {
+		name      string
+		statuses  []core.Status
+		wantCount string
+		wantMarks []string
+	}{
+		{
+			name:      "one ok one skipped one failed one waiting",
+			statuses:  []core.Status{core.OK, core.Skipped, core.Failed, core.Pending},
+			wantCount: "1/4 done",
+			wantMarks: []string{"✓", "–", "✗"},
+		},
+		{
+			name:      "skipped failed and waiting only",
+			statuses:  []core.Status{core.Skipped, core.Failed, core.Pending},
+			wantCount: "0/3 done",
+			wantMarks: []string{"–", "✗"},
+		},
+		{
+			name:      "two ok one skipped one failed",
+			statuses:  []core.Status{core.OK, core.OK, core.Skipped, core.Failed},
+			wantCount: "2/4 done",
+			wantMarks: []string{"✓", "–", "✗"},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			items := make([]core.Item, len(tc.statuses))
+			for i := range items {
+				items[i] = core.Item{Do: fmt.Sprintf("echo item %d", i+1), Why: "reason"}
+			}
+			screen, err := view.Rows(view.State{
+				List:     core.List{Title: "Status", Items: items},
+				Statuses: tc.statuses,
+				Selected: 0,
+			}, 10, 60)
+			if err != nil {
+				t.Fatalf("Rows error = %v", err)
+			}
+			if !strings.Contains(screen.Lines[0], tc.wantCount) {
+				t.Fatalf("header = %q, want %q", screen.Lines[0], tc.wantCount)
+			}
+			joined := strings.Join(screen.Lines, "\n")
+			for _, mark := range tc.wantMarks {
+				if !strings.Contains(joined, mark) {
+					t.Fatalf("screen missing mark %q:\n%s", mark, joined)
+				}
+			}
+		})
+	}
 }

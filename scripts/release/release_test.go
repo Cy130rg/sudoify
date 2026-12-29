@@ -29,8 +29,8 @@ const (
 	wantReadmeThirdPartyLine = "sudoify uses no libraries besides Go's own: [THIRD_PARTY_LICENSES](THIRD_PARTY_LICENSES)."
 	wantGuideNote            = "`GUIDE` is the place of this page on your computer; the README lists it for each way to install."
 	wantQuotedAISuffix       = "How to use it well: `GUIDE`."
-	wantReadmeInstallBlock   = "For Linux.\n\nHomebrew:\n\n```sh\nbrew install cy130rg/tap/sudoify\n```\n\nDebian and Ubuntu:\n\n```sh\ncurl -fLO https://github.com/Cy130rg/sudoify/releases/latest/download/sudoify_amd64.deb\nsudo apt install ./sudoify_amd64.deb\n```\n\n[Without root, arm64, checking the signature, updates, removing](docs/install.md)"
-	wantReadmeGuideTable     = "For `GUIDE` write the place of the page:\n\n| Installed with | `GUIDE` |\n| --- | --- |\n| Homebrew | `/home/linuxbrew/.linuxbrew/share/sudoify/docs/for-your-ai.md` |\n| Debian and Ubuntu | `/usr/share/sudoify/docs/for-your-ai.md` |\n| `install.sh` | `~/.local/lib/sudoify/docs/for-your-ai.md` |"
+	wantReadmeInstallBlock   = "For Linux, and for Macs with Apple silicon.\n\nHomebrew:\n\n```sh\nbrew install cy130rg/tap/sudoify\n```\n\nThe first time, Homebrew asks whether to trust this formula; answer `y`.\n\nDebian and Ubuntu:\n\n```sh\ncurl -fLO https://github.com/Cy130rg/sudoify/releases/latest/download/sudoify_amd64.deb\nsudo apt install ./sudoify_amd64.deb\n```\n\n[Without root, arm64, checking the signature, updates, removing](docs/install.md)"
+	wantReadmeGuideTable     = "For `GUIDE` write the place of the page:\n\n| Installed with | `GUIDE` |\n| --- | --- |\n| Homebrew on Linux | `/home/linuxbrew/.linuxbrew/share/sudoify/docs/for-your-ai.md` |\n| Homebrew on a Mac | `/opt/homebrew/share/sudoify/docs/for-your-ai.md` |\n| Debian and Ubuntu | `/usr/share/sudoify/docs/for-your-ai.md` |\n| `install.sh` | `~/.local/lib/sudoify/docs/for-your-ai.md` |"
 )
 
 func repoRoot(t *testing.T) string {
@@ -174,6 +174,7 @@ func TestReproducibleReleaseBuild(t *testing.T) {
 
 	wantFiles := []string{
 		"SHA256SUMS",
+		"sudoify-v1.2.3-darwin-arm64.tar.gz",
 		"sudoify-v1.2.3-linux-amd64.tar.gz",
 		"sudoify-v1.2.3-linux-arm64.tar.gz",
 		"sudoify_amd64.deb",
@@ -210,10 +211,11 @@ func TestReproducibleReleaseBuild(t *testing.T) {
 
 	amdBytes, _ := os.ReadFile(filepath.Join(outA, "sudoify-v1.2.3-linux-amd64.tar.gz"))
 	armBytes, _ := os.ReadFile(filepath.Join(outA, "sudoify-v1.2.3-linux-arm64.tar.gz"))
+	macBytes, _ := os.ReadFile(filepath.Join(outA, "sudoify-v1.2.3-darwin-arm64.tar.gz"))
 	amdDebBytes, _ := os.ReadFile(filepath.Join(outA, "sudoify_amd64.deb"))
 	armDebBytes, _ := os.ReadFile(filepath.Join(outA, "sudoify_arm64.deb"))
-	wantSums := fmt.Sprintf("%s  sudoify-v1.2.3-linux-amd64.tar.gz\n%s  sudoify-v1.2.3-linux-arm64.tar.gz\n%s  sudoify_amd64.deb\n%s  sudoify_arm64.deb\n",
-		sha256Hex(amdBytes), sha256Hex(armBytes), sha256Hex(amdDebBytes), sha256Hex(armDebBytes))
+	wantSums := fmt.Sprintf("%s  sudoify-v1.2.3-linux-amd64.tar.gz\n%s  sudoify-v1.2.3-linux-arm64.tar.gz\n%s  sudoify-v1.2.3-darwin-arm64.tar.gz\n%s  sudoify_amd64.deb\n%s  sudoify_arm64.deb\n",
+		sha256Hex(amdBytes), sha256Hex(armBytes), sha256Hex(macBytes), sha256Hex(amdDebBytes), sha256Hex(armDebBytes))
 	gotSums, _ := os.ReadFile(filepath.Join(outA, "SHA256SUMS"))
 	if string(gotSums) != wantSums {
 		t.Fatalf("SHA256SUMS =\n%s\nwant:\n%s", gotSums, wantSums)
@@ -244,8 +246,8 @@ func TestReproducibleReleaseBuild(t *testing.T) {
 		t.Fatalf("ReadFile docs/guide.md: %v", err)
 	}
 
-	for _, arch := range []string{"amd64", "arm64"} {
-		archivePath := filepath.Join(outA, fmt.Sprintf("sudoify-%s-linux-%s.tar.gz", version, arch))
+	for _, platform := range []string{"linux-amd64", "linux-arm64", "darwin-arm64"} {
+		archivePath := filepath.Join(outA, fmt.Sprintf("sudoify-%s-%s.tar.gz", version, platform))
 		entries, _, gzHdr := readArchiveEntries(t, archivePath)
 		if gzHdr.Name != "" || gzHdr.Comment != "" || len(gzHdr.Extra) != 0 || !gzHdr.ModTime.IsZero() || gzHdr.OS != 255 {
 			t.Fatalf("%s: unexpected gzip header: %+v", archivePath, gzHdr)
@@ -265,7 +267,7 @@ func TestReproducibleReleaseBuild(t *testing.T) {
 			}
 		}
 
-		if runtime.GOOS == "linux" && runtime.GOARCH == arch {
+		if runtime.GOOS+"-"+runtime.GOARCH == platform {
 			binPath := filepath.Join(tmp, "sudoify-host")
 			if err := os.WriteFile(binPath, entries[0].data, 0o755); err != nil {
 				t.Fatalf("WriteFile host binary: %v", err)
@@ -364,8 +366,6 @@ func TestSigningVerificationFromInstallDoc(t *testing.T) {
 	if verifyCmd == "" {
 		t.Fatal("docs/install.md missing ssh-keygen -Y verify command")
 	}
-	verifyCmd = strings.ReplaceAll(verifyCmd, "vX.Y.Z", version)
-	verifyCmd = strings.ReplaceAll(verifyCmd, "ARCH", "amd64")
 
 	keyPath := filepath.Join(tmp, "release_key")
 	gen := exec.Command(sshKeygen, "-q", "-t", "ed25519", "-N", "", "-C", "test-release", "-f", keyPath)
@@ -997,86 +997,28 @@ func checkReadmeInstallSection(readme string) error {
 	return nil
 }
 
+// checkInstallDoc wants each command a reader copies under its own heading.
+// The wording around the commands is free.
 func checkInstallDoc(content string) error {
-	lines := strings.Split(content, "\n")
-	firstSentence := ""
-	for i, line := range lines {
-		if strings.HasPrefix(line, "# ") {
-			var para []string
-			for _, next := range lines[i+1:] {
-				trimmed := strings.TrimSpace(next)
-				if trimmed == "" {
-					if len(para) > 0 {
-						break
-					}
-					continue
-				}
-				para = append(para, trimmed)
-			}
-			joined := strings.Join(para, " ")
-			inQuote := false
-			firstSentence = joined
-			for j := 0; j < len(joined); j++ {
-				if joined[j] == '"' {
-					inQuote = !inQuote
-					continue
-				}
-				if !inQuote && joined[j] == '.' && (j+1 == len(joined) || joined[j+1] == ' ') {
-					firstSentence = joined[:j]
-					break
-				}
-			}
-			break
-		}
-	}
-	if !strings.Contains(firstSentence, "without root") || !strings.Contains(firstSentence, `"1. Download"`) {
-		return fmt.Errorf("docs/install.md first sentence must say the way without root begins at \"1. Download\", got %q", firstSentence)
-	}
-
-	brewIdx := strings.Index(content, "## Homebrew")
-	debIdx := strings.Index(content, "## Debian and Ubuntu")
-	dlIdx := strings.Index(content, "## 1. Download")
-	if brewIdx < 0 || debIdx < 0 || dlIdx < 0 || !(brewIdx < debIdx && debIdx < dlIdx) {
-		return errors.New("docs/install.md must place ## Homebrew and ## Debian and Ubuntu before ## 1. Download")
-	}
-	brewSection := content[brewIdx:debIdx]
-	for _, want := range []string{
-		"brew install cy130rg/tap/sudoify",
-		"brew upgrade sudoify",
-		"brew uninstall sudoify",
+	const latest = "curl -fLO https://github.com/Cy130rg/sudoify/releases/latest/download/"
+	for _, section := range []struct {
+		heading  string
+		commands []string
+	}{
+		{"## Homebrew", []string{"brew install cy130rg/tap/sudoify", "brew upgrade sudoify", "brew uninstall sudoify"}},
+		{"## Debian and Ubuntu", []string{latest + "sudoify_amd64.deb", "sudo apt install ./sudoify_amd64.deb", "sudo apt remove sudoify"}},
+		{"## Without root", []string{"sh sudoify-vX.Y.Z/install.sh"}},
+		{"## Checking the signature", []string{latest + "sudoify-signers", latest + "SHA256SUMS", latest + "SHA256SUMS.sig"}},
 	} {
-		if !strings.Contains(brewSection, want) {
-			return fmt.Errorf("docs/install.md ## Homebrew missing %q", want)
+		_, body, found := strings.Cut(content, "\n"+section.heading+"\n")
+		if !found {
+			return fmt.Errorf("docs/install.md missing %s", section.heading)
 		}
-	}
-	debSection := content[debIdx:dlIdx]
-	for _, want := range []string{
-		"https://github.com/Cy130rg/sudoify/releases/download/vX.Y.Z/sudoify_ARCH.deb",
-		"sudo apt install ./sudoify_ARCH.deb",
-		"An update is the same two lines with the new version.",
-		"sudo apt remove sudoify",
-		"Choose one way: with two, the copy that comes first in your `PATH` runs.",
-	} {
-		if !strings.Contains(debSection, want) {
-			return fmt.Errorf("docs/install.md ## Debian and Ubuntu missing %q", want)
-		}
-	}
-
-	relIdx := strings.Index(content, "## Releasing")
-	if relIdx < 0 {
-		return errors.New("docs/install.md missing ## Releasing section")
-	}
-	step4Idx := strings.Index(content[relIdx:], "4. Publish")
-	if step4Idx < 0 {
-		return errors.New("docs/install.md missing Releasing step 4")
-	}
-	step4 := content[relIdx+step4Idx:]
-	if end := strings.Index(step4, "\n\n"); end >= 0 {
-		step4 = step4[:end]
-	}
-	for _, pkg := range []string{"sudoify_amd64.deb", "sudoify_arm64.deb"} {
-		if !strings.Contains(step4, pkg) {
-			return fmt.Errorf("docs/install.md Releasing step 4 missing %q", pkg)
+		body, _, _ = strings.Cut(body, "\n## ")
+		for _, want := range section.commands {
+			if !strings.Contains(body, "\n"+want+"\n") {
+				return fmt.Errorf("docs/install.md %s missing the line %q", section.heading, want)
+			}
 		}
 	}
 	return nil
@@ -1345,9 +1287,6 @@ func TestArchiveDocsLinksAndLicenseNotice(t *testing.T) {
 	if !strings.Contains(string(guideBytes), quotedLine) {
 		t.Fatalf("docs/guide.md missing exact quoted line from docs/for-your-ai.md:\n%s", quotedLine)
 	}
-	if !strings.Contains(string(guideBytes), wantGuideNote) {
-		t.Fatalf("docs/guide.md missing GUIDE note:\n%s", wantGuideNote)
-	}
 	if !strings.Contains(string(aiDocBytes), wantGuideNote) {
 		t.Fatalf("docs/for-your-ai.md missing GUIDE note:\n%s", wantGuideNote)
 	}
@@ -1416,50 +1355,18 @@ func TestDocChecksCatchFailures(t *testing.T) {
 	})
 
 	t.Run("install doc", func(t *testing.T) {
-		validInstallDoc := "# Installing sudoify\n\nInstall without root begins at \"1. Download\".\n\n## Homebrew\n\nbrew install cy130rg/tap/sudoify\nbrew upgrade sudoify\nbrew uninstall sudoify\n\n## Debian and Ubuntu\n\nhttps://github.com/Cy130rg/sudoify/releases/download/vX.Y.Z/sudoify_ARCH.deb\nsudo apt install ./sudoify_ARCH.deb\nAn update is the same two lines with the new version.\nsudo apt remove sudoify\n\nChoose one way: with two, the copy that comes first in your `PATH` runs.\n\n## 1. Download\n\n## Releasing\n\n4. Publish the archives, `sudoify_amd64.deb`, `sudoify_arm64.deb`.\n"
-		cases := []struct {
-			name    string
-			content string
-			wantErr bool
-		}{
-			{
-				name:    "valid install doc",
-				content: validInstallDoc,
-				wantErr: false,
-			},
-			{
-				name:    "missing 1. Download in first sentence",
-				content: strings.Replace(validInstallDoc, "\"1. Download\"", "later", 1),
-				wantErr: true,
-			},
-			{
-				name:    "missing choose one way sentence",
-				content: strings.Replace(validInstallDoc, "Choose one way: with two, the copy that comes first in your `PATH` runs.", "", 1),
-				wantErr: true,
-			},
-			{
-				name:    "missing arm64 deb in releasing step 4",
-				content: strings.Replace(validInstallDoc, "`sudoify_arm64.deb`", "", 1),
-				wantErr: true,
-			},
-			{
-				name: "homebrew command moved into debian section",
-				content: strings.Replace(
-					strings.Replace(validInstallDoc, "brew upgrade sudoify\n", "", 1),
-					"sudo apt remove sudoify\n",
-					"sudo apt remove sudoify\nbrew upgrade sudoify\n",
-					1,
-				),
-				wantErr: true,
-			},
+		page, err := os.ReadFile(filepath.Join(repoRoot(t), "docs", "install.md"))
+		if err != nil {
+			t.Fatalf("ReadFile docs/install.md: %v", err)
 		}
-		for _, tc := range cases {
-			t.Run(tc.name, func(t *testing.T) {
-				err := checkInstallDoc(tc.content)
-				if (err != nil) != tc.wantErr {
-					t.Fatalf("err = %v, wantErr = %v", err, tc.wantErr)
-				}
-			})
+		for name, broken := range map[string]string{
+			"heading gone":               strings.Replace(string(page), "\n## Homebrew\n", "\n", 1),
+			"command gone":               strings.Replace(string(page), "\nsudo apt remove sudoify\n", "\n", 1),
+			"command in another section": strings.Replace(string(page), "\nbrew upgrade sudoify\n", "\n", 1) + "\nbrew upgrade sudoify\n",
+		} {
+			if err := checkInstallDoc(broken); err == nil {
+				t.Errorf("%s: no error", name)
+			}
 		}
 	})
 

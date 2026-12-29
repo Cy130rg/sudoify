@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -13,6 +14,7 @@ import (
 	runfake "sudoify/internal/run/fake"
 	"sudoify/internal/term"
 	termfake "sudoify/internal/term/fake"
+	"sudoify/internal/view"
 )
 
 type exitCodeError struct{ code int }
@@ -865,5 +867,115 @@ func TestPickerDrawResetsTerminalState(t *testing.T) {
 	}
 	if !strings.Contains(drawWrites[3], "1/2 done") || !strings.Contains(drawWrites[3], "2. echo two") {
 		t.Fatalf("4th draw write missing post-run state: %q", drawWrites[3])
+	}
+}
+
+type authOrderTerm struct {
+	*termfake.Terminal
+	writes         []string
+	restoredOnLast bool
+}
+
+func (a *authOrderTerm) Write(p []byte) (int, error) {
+	a.writes = append(a.writes, string(p))
+	a.restoredOnLast = a.Restores == a.RawCalls
+	return a.Terminal.Write(p)
+}
+
+type authHookRunner struct {
+	*runfake.Runner
+	onAuth func()
+}
+
+func (r *authHookRunner) Auth(ctx context.Context) error {
+	if r.onAuth != nil {
+		r.onAuth()
+	}
+	return r.Runner.Auth(ctx)
+}
+
+func TestPickerWritesNewlineBeforeAuth(t *testing.T) {
+	ft := &authOrderTerm{Terminal: termfake.New(24, 80, term.KeyEnter, term.KeyEnter)}
+	var (
+		called              bool
+		outAtAuth           string
+		writesAtAuth        []string
+		restoredAtAuth      bool
+		restoredOnLastWrite bool
+	)
+	fr := &authHookRunner{
+		Runner: &runfake.Runner{},
+		onAuth: func() {
+			called = true
+			outAtAuth = ft.String()
+			writesAtAuth = append([]string(nil), ft.writes...)
+			restoredAtAuth = ft.Restores == ft.RawCalls
+			restoredOnLastWrite = ft.restoredOnLast
+		},
+	}
+	list := core.List{
+		Title: "Sudo",
+		Items: []core.Item{{Do: "sudo id"}},
+	}
+
+	if err := picker.Run(context.Background(), list, ft, fr, picker.Options{Now: pastStartupClock()}); err != nil {
+		t.Fatalf("picker.Run error = %v", err)
+	}
+	if !called || fr.AuthCalls != 1 {
+		t.Fatalf("called=%v AuthCalls=%d, want true and 1", called, fr.AuthCalls)
+	}
+	if !restoredAtAuth {
+		t.Fatalf("terminal was not restored before Auth")
+	}
+	if !restoredOnLastWrite {
+		t.Fatalf("last write before Auth happened before restoreTerminal()")
+	}
+	if len(writesAtAuth) < 2 || writesAtAuth[len(writesAtAuth)-1] != "\n" {
+		t.Fatalf("last write before Auth = %q, want %q", writesAtAuth, "\n")
+	}
+	if !strings.HasSuffix(outAtAuth, "\n") || strings.HasSuffix(outAtAuth, "\n\n") {
+		t.Fatalf("output at Auth must end with exactly one newline, got %q", outAtAuth)
+	}
+}
+
+func TestPickerNoSudoOutputUnchanged(t *testing.T) {
+	const drawPrefix = "\x1b[!p\x1b[0m\x1b(B\x0f\x1b[4l\x1b[?6l\x1b[?69l\x1b[r\x1b[?7l\x1b[2J\x1b[H"
+
+	ft := &recordingWriteTerm{Terminal: termfake.New(24, 80, term.KeyEnter, term.KeyEnter)}
+	fr := &runfake.Runner{}
+	list := core.List{
+		Title: "Plain",
+		Items: []core.Item{{Do: "echo one"}},
+	}
+
+	screen, err := view.Rows(view.State{
+		List:     list,
+		Statuses: []core.Status{core.Pending},
+	}, 24, 80)
+	if err != nil {
+		t.Fatalf("view.Rows error = %v", err)
+	}
+	wantDraw := drawPrefix + strings.Join(screen.Lines, "\n")
+	wantWrites := []string{
+		wantDraw,
+		"\n$ echo one\n",
+		"✓ ok\n",
+		"Press Enter to continue...\n",
+		"\n",
+		"✓ 1. echo one\n",
+		"0 not run.\n",
+	}
+
+	if err := picker.Run(context.Background(), list, ft, fr, picker.Options{Now: pastStartupClock()}); err != nil {
+		t.Fatalf("picker.Run error = %v", err)
+	}
+	if fr.AuthCalls != 0 || fr.DeauthCalls != 0 {
+		t.Fatalf("AuthCalls=%d DeauthCalls=%d, want 0, 0", fr.AuthCalls, fr.DeauthCalls)
+	}
+	if !reflect.DeepEqual(ft.writes, wantWrites) {
+		t.Fatalf("writes mismatch:\ngot:  %q\nwant: %q", ft.writes, wantWrites)
+	}
+	if ft.String() != strings.Join(wantWrites, "") {
+		t.Fatalf("output mismatch:\ngot:  %q\nwant: %q", ft.String(), strings.Join(wantWrites, ""))
 	}
 }
