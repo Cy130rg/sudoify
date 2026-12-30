@@ -27,10 +27,10 @@ const (
 	wantLicenseSHA256        = "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
 	thirdPartyIntro          = "The sudoify program has the Go standard library built in, and no other library. These are its licences, copied word for word from the version used.\n"
 	wantReadmeThirdPartyLine = "sudoify uses no libraries besides Go's own: [THIRD_PARTY_LICENSES](THIRD_PARTY_LICENSES)."
-	wantGuideNote            = "`GUIDE` is the place of this page on your computer; the README lists it for each way to install."
+	wantGuideNote            = "`GUIDE` stands for the path to this page on your computer. The README lists it for each way to install."
 	wantQuotedAISuffix       = "How to use it well: `GUIDE`."
 	wantReadmeInstallBlock   = "For Linux, and for Macs with Apple silicon.\n\nHomebrew:\n\n```sh\nbrew install cy130rg/tap/sudoify\n```\n\nThe first time, Homebrew asks whether to trust this formula; answer `y`.\n\nDebian and Ubuntu:\n\n```sh\ncurl -fLO https://github.com/Cy130rg/sudoify/releases/latest/download/sudoify_amd64.deb\nsudo apt install ./sudoify_amd64.deb\n```\n\n[Without root, arm64, checking the signature, updates, removing](docs/install.md)"
-	wantReadmeGuideTable     = "For `GUIDE` write the place of the page:\n\n| Installed with | `GUIDE` |\n| --- | --- |\n| Homebrew on Linux | `/home/linuxbrew/.linuxbrew/share/sudoify/docs/for-your-ai.md` |\n| Homebrew on a Mac | `/opt/homebrew/share/sudoify/docs/for-your-ai.md` |\n| Debian and Ubuntu | `/usr/share/sudoify/docs/for-your-ai.md` |\n| `install.sh` | `~/.local/lib/sudoify/docs/for-your-ai.md` |"
+	wantReadmeGuideTable     = "Replace it with the path for the way you installed sudoify:\n\n| Installed with | `GUIDE` |\n| --- | --- |\n| Homebrew on Linux | `/home/linuxbrew/.linuxbrew/share/sudoify/docs/for-your-ai.md` |\n| Homebrew on a Mac | `/opt/homebrew/share/sudoify/docs/for-your-ai.md` |\n| Debian and Ubuntu | `/usr/share/sudoify/docs/for-your-ai.md` |\n| `install.sh` | `~/.local/lib/sudoify/docs/for-your-ai.md` |"
 )
 
 func repoRoot(t *testing.T) string {

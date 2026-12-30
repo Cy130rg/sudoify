@@ -27,7 +27,9 @@ Then add these lines to your AI's instructions file (for Claude Code, `~/.claude
 
 > When a step needs `sudo` or my own hands, don't paste commands. Run `sudoify --title "..." --do "COMMAND" --why "REASON"`, with one `--do` and `--why` per step, then ask me to type `sudoify` in a terminal. How to use it well: `GUIDE`.
 
-For `GUIDE` write the place of the page:
+`GUIDE` stands for a page that tells your AI how to use sudoify. It came with the program.
+
+Replace it with the path for the way you installed sudoify:
 
 | Installed with | `GUIDE` |
 | --- | --- |
@@ -38,20 +40,11 @@ For `GUIDE` write the place of the page:
 
 ## Use
 
-When your AI needs you, for `sudo`, a login or a system service, it puts all the steps into one list, in order. You can also ask for one: "give me that as a sudoify list". To open it, type `sudoify`:
+When your AI needs you for `sudo`, a login or a system service, it puts all the steps into one list, in order. You can also ask for a list yourself by saying "give me that as a sudoify list". To open the list, type `sudoify`:
 
-```text
-[here] Install the report timer  0/3 done
->   1. sudo install -m 644 report.timer /etc/systemd/system/
-    2. sudo systemctl daemon-reload
-    3. sudo systemctl enable --now report.timer
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/list-dark.png"><img src="docs/images/list-light.png" width="720" alt="A sudoify list in a terminal: Install the report timer, 0 of 3 done. Three sudo commands, the first one selected. Under them the reason for it, 'puts the timer where systemd looks', and the keys: Enter run, r rerun, s skip, e edit, j/k move, q quit."></picture>
 
-Why: puts the timer where systemd looks
-
-Enter run | r rerun | s skip | e edit | j/k move | q quit
-```
-
-**The list can also pop up by itself**, in a new terminal window, as soon as your AI has made it. Ask your AI to set that up, or put your terminal into `~/.config/sudoify/settings.json`:
+**The list can also pop up by itself** in a new terminal window, as soon as your AI has made it. You can ask your AI to set that up, or name your terminal yourself in `~/.config/sudoify/settings.json`:
 
 ```json
 {"window_cmd": ["xterm", "-e", "sudoify"]}
@@ -63,20 +56,20 @@ On a Mac:
 {"window_cmd": ["open", "-a", "Terminal", "/opt/homebrew/bin/sudoify"]}
 ```
 
-[On Linux, Homebrew needs the full path too](docs/guide.md#opening-a-terminal-automatically-window_cmd). Nothing runs until you press Enter.
+If you installed with Homebrew on Linux, you need to [write the full path there too](docs/guide.md#opening-a-terminal-automatically-window_cmd). Even when a window opens by itself, nothing runs until you press Enter.
 
-What you see is what runs. sudoify doesn't judge a command, so read it before you press Enter. It never sees your password. Read [what it protects and what it doesn't](docs/guide.md#what-it-protects-and-what-it-doesnt).
+What you see is what runs. sudoify doesn't judge whether a command is a good idea, so read it before you press Enter. It never sees your password. The guide explains [what it protects and what it doesn't](docs/guide.md#what-it-protects-and-what-it-doesnt).
 
 ## More
 
-- [All keys and flags, another machine over ssh](docs/guide.md)
+- [The guide](docs/guide.md) has all the keys and flags, and shows how to run a list on another machine over ssh
 - [The page for your AI](docs/for-your-ai.md)
 - [How it works](docs/ARCHITECTURE.md) and [contributing](CONTRIBUTING.md)
 - [Porting it to another system](CONTRIBUTING.md#porting-it-to-another-system)
 
 The download has the install page, the guide and the page for your AI. The other pages are on [GitHub](https://github.com/Cy130rg/sudoify).
 
-All our tools: [cy130rg.com](https://cy130rg.com). Bugs and questions: [issues](https://github.com/Cy130rg/sudoify/issues). Security problems: [report privately](https://github.com/Cy130rg/sudoify/security/advisories/new).
+All our tools: [cy130rg.com](https://cy130rg.com). Questions: [sudoify Q&A](https://github.com/orgs/Cy130rg/discussions/categories/sudoify-q-a). Bugs: [issues](https://github.com/Cy130rg/sudoify/issues). Security problems: [report privately](https://github.com/Cy130rg/sudoify/security/advisories/new).
 
 [Apache 2.0](LICENSE). Copyright 2026 Carson Day.
 
