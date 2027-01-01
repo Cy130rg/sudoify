@@ -62,6 +62,8 @@ What you see is what runs. sudoify doesn't judge whether a command is a good ide
 
 ## More
 
+**Curious what you can build with an AI?** Our [AI Guides](https://github.com/Cy130rg/guides) show things we've built, such as a dashboard for your computer. Point your AI at one, and it builds yours.
+
 - [The guide](docs/guide.md) has all the keys and flags, and shows how to run a list on another machine over ssh
 - [The page for your AI](docs/for-your-ai.md)
 - [How it works](docs/ARCHITECTURE.md) and [contributing](CONTRIBUTING.md)
@@ -69,7 +71,7 @@ What you see is what runs. sudoify doesn't judge whether a command is a good ide
 
 The download has the install page, the guide and the page for your AI. The other pages are on [GitHub](https://github.com/Cy130rg/sudoify).
 
-All our tools: [cy130rg.com](https://cy130rg.com). Questions: [sudoify Q&A](https://github.com/orgs/Cy130rg/discussions/categories/sudoify-q-a). Bugs: [issues](https://github.com/Cy130rg/sudoify/issues). Security problems: [report privately](https://github.com/Cy130rg/sudoify/security/advisories/new).
+All our tools: [cy130rg.com](https://cy130rg.com). Questions: [sudoify Q&A](https://github.com/orgs/Cy130rg/discussions/categories/q-a-sudoify). Bugs: [issues](https://github.com/Cy130rg/sudoify/issues). Security problems: [report privately](https://github.com/Cy130rg/sudoify/security/advisories/new).
 
 [Apache 2.0](LICENSE). Copyright 2026 Carson Day.
 

@@ -1,5 +1,14 @@
 # sudoify, for the AI that uses it
 
+**If you're a person,** this page is for your AI. You need two things:
+
+- **[sudoify](https://github.com/Cy130rg/sudoify),** [installed](https://github.com/Cy130rg/sudoify#install) on Linux or on a Mac with Apple silicon.
+- **An AI that can run commands on your computer,** such as [Claude Code](https://claude.com/product/claude-code).
+
+Then give your AI the link to this page, and say: "Read every word, then do the setup it describes."
+
+---
+
 You are an AI coding tool, and the person you work for has `sudoify` on this computer. This page is all you need to use it. It describes the version of `sudoify` that it came with.
 
 ## What it is for
