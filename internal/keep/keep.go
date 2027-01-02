@@ -26,8 +26,10 @@ const (
 )
 
 type storedItem struct {
-	Do  string `json:"do"`
-	Why string `json:"why,omitempty"`
+	Do    string   `json:"do,omitempty"`
+	Why   string   `json:"why,omitempty"`
+	Page  string   `json:"page,omitempty"`
+	Steps []string `json:"steps,omitempty"`
 }
 
 type storedList struct {
@@ -164,9 +166,16 @@ func parseStoredList(data []byte) (core.List, string, bool) {
 	if stored.Items != nil {
 		items = make([]core.Item, len(stored.Items))
 		for i, it := range stored.Items {
+			var steps []string
+			if it.Steps != nil {
+				steps = make([]string, len(it.Steps))
+				copy(steps, it.Steps)
+			}
 			items[i] = core.Item{
-				Do:  it.Do,
-				Why: it.Why,
+				Do:    it.Do,
+				Why:   it.Why,
+				Page:  it.Page,
+				Steps: steps,
 			}
 		}
 	}
@@ -232,9 +241,16 @@ func save(dir string, list core.List, now func() time.Time) error {
 	if list.Items != nil {
 		items = make([]storedItem, len(list.Items))
 		for i, it := range list.Items {
+			var steps []string
+			if it.Steps != nil {
+				steps = make([]string, len(it.Steps))
+				copy(steps, it.Steps)
+			}
 			items[i] = storedItem{
-				Do:  it.Do,
-				Why: it.Why,
+				Do:    it.Do,
+				Why:   it.Why,
+				Page:  it.Page,
+				Steps: steps,
 			}
 		}
 	}

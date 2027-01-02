@@ -162,7 +162,11 @@ erase them too:
 rm -rf ~/.config/sudoify ~/.local/state/sudoify
 ```
 
+The lines about sudoify stay in your AI's instructions file as well. If you remove
+sudoify, delete them there, or your AI will keep trying to use it.
+
 ## Next
 
-Add the [lines for your AI](../README.md#install) to its instructions file. Then
-read [the guide](guide.md).
+Type `sudoify` in a terminal. It offers to tell your AI about sudoify; press Enter
+to say yes. If it doesn't ask, add the [lines for your AI](../README.md#install) to
+its instructions file yourself. Then read [the guide](guide.md).

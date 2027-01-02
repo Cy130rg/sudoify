@@ -48,4 +48,18 @@ func TestTypes(t *testing.T) {
 	if !list.Made.Equal(now) {
 		t.Fatalf("List.Made = %v, want %v", list.Made, now)
 	}
+	if (core.Item{}).IsPage() {
+		t.Fatal("zero Item.IsPage() = true, want false")
+	}
+	if (core.Item{Do: "echo ok"}).IsPage() {
+		t.Fatal("command Item.IsPage() = true, want false")
+	}
+	page := core.Item{
+		Page:  "https://example.com/settings",
+		Why:   "update setting",
+		Steps: []string{"Click \"Save\""},
+	}
+	if !page.IsPage() {
+		t.Fatal("page Item.IsPage() = false, want true")
+	}
 }

@@ -515,3 +515,426 @@ func FuzzCommand(f *testing.F) {
 		}
 	})
 }
+
+func TestListPages(t *testing.T) {
+	exact2000 := "https://example.com/" + strings.Repeat("a", 2000-len("https://example.com/"))
+	if len(exact2000) != 2000 {
+		t.Fatalf("len(exact2000) = %d, want 2000", len(exact2000))
+	}
+	over2000 := exact2000 + "b"
+
+	tests := []struct {
+		name    string
+		list    core.List
+		wantErr string
+	}{
+		{
+			name: "valid settings page",
+			list: core.List{
+				Title: "Settings",
+				Items: []core.Item{{
+					Page:  "https://example.com/settings",
+					Why:   "update setting",
+					Steps: []string{`Click "Save"`},
+				}},
+			},
+		},
+		{
+			name: "valid shell metacharacters allowed",
+			list: core.List{
+				Items: []core.Item{{
+					Page:  "https://x.example/$(id)&a;b",
+					Steps: []string{"Check the page"},
+				}},
+			},
+		},
+		{
+			name: "valid port path at-sign query fragment",
+			list: core.List{
+				Items: []core.Item{{
+					Page:  "https://example.com:8443/a/@user?x=1&y=2#top",
+					Steps: []string{"Click \"OK\""},
+				}},
+			},
+		},
+		{
+			name: "valid ipv6 literal with port",
+			list: core.List{
+				Items: []core.Item{{
+					Page:  "https://[::1]:8443/settings",
+					Steps: []string{"Check status"},
+				}},
+			},
+		},
+		{
+			name: "valid exactly 2000 chars",
+			list: core.List{
+				Items: []core.Item{{
+					Page:  exact2000,
+					Steps: []string{"Check"},
+				}},
+			},
+		},
+		{
+			name: "valid mixed do and page",
+			list: core.List{
+				Items: []core.Item{
+					{Page: "https://example.com/settings", Why: "first", Steps: []string{"Click \"Enable\""}},
+					{Do: "git push origin main", Why: "second"},
+				},
+			},
+		},
+		{
+			name: "valid unicode em dash in direction",
+			list: core.List{
+				Items: []core.Item{{
+					Page:  "https://example.com/settings",
+					Steps: []string{"Check \u2014 status is Active"},
+				}},
+			},
+		},
+		{
+			name: "page without steps",
+			list: core.List{
+				Items: []core.Item{{Page: "https://example.com/settings"}},
+			},
+			wantErr: "page 1: it has no steps",
+		},
+		{
+			name: "steps without page",
+			list: core.List{
+				Items: []core.Item{{Steps: []string{"Click"}}},
+			},
+			wantErr: "page 1: it is empty",
+		},
+		{
+			name: "both do and page",
+			list: core.List{
+				Items: []core.Item{{Do: "echo hi", Page: "https://example.com/settings", Steps: []string{"Click"}}},
+			},
+			wantErr: "step 1: cannot have both command and page",
+		},
+		{
+			name: "both do and steps",
+			list: core.List{
+				Items: []core.Item{{Do: "echo hi", Steps: []string{"Click"}}},
+			},
+			wantErr: "step 1: cannot have both command and page",
+		},
+		{
+			name: "page with host",
+			list: core.List{
+				Host:  "pat@office.example",
+				Items: []core.Item{{Page: "https://example.com/settings", Steps: []string{"Click"}}},
+			},
+			wantErr: "--page cannot be used with --host",
+		},
+		{
+			name: "http refused",
+			list: core.List{
+				Items: []core.Item{{Page: "http://example.com/settings", Steps: []string{"Click"}}},
+			},
+			wantErr: `page 1: address must start with "https://"`,
+		},
+		{
+			name: "file scheme refused",
+			list: core.List{
+				Items: []core.Item{{Page: "file:///etc/passwd", Steps: []string{"Click"}}},
+			},
+			wantErr: `page 1: address must start with "https://"`,
+		},
+		{
+			name: "uppercase HTTPS refused",
+			list: core.List{
+				Items: []core.Item{{Page: "HTTPS://example.com/settings", Steps: []string{"Click"}}},
+			},
+			wantErr: `page 1: address must start with "https://"`,
+		},
+		{
+			name: "no host bare scheme",
+			list: core.List{
+				Items: []core.Item{{Page: "https://", Steps: []string{"Click"}}},
+			},
+			wantErr: "page 1: address has no host",
+		},
+		{
+			name: "no host slash path",
+			list: core.List{
+				Items: []core.Item{{Page: "https:///path", Steps: []string{"Click"}}},
+			},
+			wantErr: "page 1: address has no host",
+		},
+		{
+			name: "no host query",
+			list: core.List{
+				Items: []core.Item{{Page: "https://?q=1", Steps: []string{"Click"}}},
+			},
+			wantErr: "page 1: address has no host",
+		},
+		{
+			name: "no host port only",
+			list: core.List{
+				Items: []core.Item{{Page: "https://:443/path", Steps: []string{"Click"}}},
+			},
+			wantErr: "page 1: address has no host",
+		},
+		{
+			name: "name before host",
+			list: core.List{
+				Items: []core.Item{{Page: "https://github.com@evil.example", Steps: []string{"Click"}}},
+			},
+			wantErr: "page 1: address must not have a name before the host",
+		},
+		{
+			name: "empty user before host",
+			list: core.List{
+				Items: []core.Item{{Page: "https://@evil.example", Steps: []string{"Click"}}},
+			},
+			wantErr: "page 1: address must not have a name before the host",
+		},
+		{
+			name: "user and password before host",
+			list: core.List{
+				Items: []core.Item{{Page: "https://u:p@evil.example", Steps: []string{"Click"}}},
+			},
+			wantErr: "page 1: address must not have a name before the host",
+		},
+		{
+			name: "over 2000 chars",
+			list: core.List{
+				Items: []core.Item{{Page: over2000, Steps: []string{"Click"}}},
+			},
+			wantErr: "page 1: address is longer than 2000 characters",
+		},
+		{
+			name: "space in url",
+			list: core.List{
+				Items: []core.Item{{Page: "https://example.com/a b", Steps: []string{"Click"}}},
+			},
+			wantErr: "page 1: address has a space",
+		},
+		{
+			name: "tab in url",
+			list: core.List{
+				Items: []core.Item{{Page: "https://example.com/\ta", Steps: []string{"Click"}}},
+			},
+			wantErr: `page 1: address has '\t', outside printable ASCII`,
+		},
+		{
+			name: "newline in url",
+			list: core.List{
+				Items: []core.Item{{Page: "https://example.com/\na", Steps: []string{"Click"}}},
+			},
+			wantErr: `page 1: address has '\n', outside printable ASCII`,
+		},
+		{
+			name: "esc in url",
+			list: core.List{
+				Items: []core.Item{{Page: "https://example.com/\x1b[2J", Steps: []string{"Click"}}},
+			},
+			wantErr: `page 1: address has '\x1b', outside printable ASCII`,
+		},
+		{
+			name: "DEL in url",
+			list: core.List{
+				Items: []core.Item{{Page: "https://example.com/\x7f", Steps: []string{"Click"}}},
+			},
+			wantErr: `page 1: address has '\x7f', outside printable ASCII`,
+		},
+		{
+			name: "non-ASCII in url",
+			list: core.List{
+				Items: []core.Item{{Page: "https://example.com/caf\u00e9", Steps: []string{"Click"}}},
+			},
+			wantErr: `page 1: address has '\u00e9', outside printable ASCII`,
+		},
+		{
+			name: "invalid UTF-8 in url",
+			list: core.List{
+				Items: []core.Item{{Page: "https://example.com/\xff", Steps: []string{"Click"}}},
+			},
+			wantErr: `page 1: address has '\xff', outside printable ASCII`,
+		},
+		{
+			name: "refused backslash",
+			list: core.List{
+				Items: []core.Item{{Page: `https://example.com/a\b`, Steps: []string{"Click"}}},
+			},
+			wantErr: `page 1: address has refused character '\\'`,
+		},
+		{
+			name: "refused single quote",
+			list: core.List{
+				Items: []core.Item{{Page: "https://example.com/a'b", Steps: []string{"Click"}}},
+			},
+			wantErr: `page 1: address has refused character '\''`,
+		},
+		{
+			name: "refused double quote",
+			list: core.List{
+				Items: []core.Item{{Page: `https://example.com/a"b`, Steps: []string{"Click"}}},
+			},
+			wantErr: `page 1: address has refused character '"'`,
+		},
+		{
+			name: "refused backtick",
+			list: core.List{
+				Items: []core.Item{{Page: "https://example.com/a`b", Steps: []string{"Click"}}},
+			},
+			wantErr: "page 1: address has refused character '`'",
+		},
+		{
+			name: "refused less than",
+			list: core.List{
+				Items: []core.Item{{Page: "https://example.com/a<b", Steps: []string{"Click"}}},
+			},
+			wantErr: `page 1: address has refused character '<'`,
+		},
+		{
+			name: "refused greater than",
+			list: core.List{
+				Items: []core.Item{{Page: "https://example.com/a>b", Steps: []string{"Click"}}},
+			},
+			wantErr: `page 1: address has refused character '>'`,
+		},
+		{
+			name: "invalid host underscore",
+			list: core.List{
+				Items: []core.Item{{Page: "https://bad_host.example/settings", Steps: []string{"Click"}}},
+			},
+			wantErr: "page 1: address has an invalid host",
+		},
+		{
+			name: "invalid ipv6 unclosed",
+			list: core.List{
+				Items: []core.Item{{Page: "https://[::1/settings", Steps: []string{"Click"}}},
+			},
+			wantErr: "page 1: address has an invalid host",
+		},
+		{
+			name: "invalid ipv6 body",
+			list: core.List{
+				Items: []core.Item{{Page: "https://[not-ip]/settings", Steps: []string{"Click"}}},
+			},
+			wantErr: "page 1: address has an invalid host",
+		},
+		{
+			name: "invalid ipv6 port",
+			list: core.List{
+				Items: []core.Item{{Page: "https://[::1]:99999/settings", Steps: []string{"Click"}}},
+			},
+			wantErr: "page 1: address has an invalid port",
+		},
+		{
+			name: "invalid ipv6 trailing junk",
+			list: core.List{
+				Items: []core.Item{{Page: "https://[::1]abc/settings", Steps: []string{"Click"}}},
+			},
+			wantErr: "page 1: address has an invalid port",
+		},
+		{
+			name: "invalid port zero",
+			list: core.List{
+				Items: []core.Item{{Page: "https://example.com:0/settings", Steps: []string{"Click"}}},
+			},
+			wantErr: "page 1: address has an invalid port",
+		},
+		{
+			name: "invalid port non-numeric",
+			list: core.List{
+				Items: []core.Item{{Page: "https://example.com:abc/settings", Steps: []string{"Click"}}},
+			},
+			wantErr: "page 1: address has an invalid port",
+		},
+		{
+			name: "direction control char ESC",
+			list: core.List{
+				Items: []core.Item{{Page: "https://example.com/settings", Steps: []string{"ok", "bad\x1b[2J"}}},
+			},
+			wantErr: `page 1, direction 2: it has control character '\x1b'`,
+		},
+		{
+			name: "direction newline",
+			list: core.List{
+				Items: []core.Item{{Page: "https://example.com/settings", Steps: []string{"a\nb"}}},
+			},
+			wantErr: `page 1, direction 1: it has control character '\n'`,
+		},
+		{
+			name: "direction CR",
+			list: core.List{
+				Items: []core.Item{{Page: "https://example.com/settings", Steps: []string{"a\rb"}}},
+			},
+			wantErr: `page 1, direction 1: it has control character '\r'`,
+		},
+		{
+			name: "direction DEL",
+			list: core.List{
+				Items: []core.Item{{Page: "https://example.com/settings", Steps: []string{"a\x7fb"}}},
+			},
+			wantErr: `page 1, direction 1: it has control character '\x7f'`,
+		},
+		{
+			name: "direction format char RLO",
+			list: core.List{
+				Items: []core.Item{{Page: "https://example.com/settings", Steps: []string{"a\u202eb"}}},
+			},
+			wantErr: `page 1, direction 1: it has format character '\u202e'`,
+		},
+		{
+			name: "direction format char ZWSP",
+			list: core.List{
+				Items: []core.Item{{Page: "https://example.com/settings", Steps: []string{"a\u200bb"}}},
+			},
+			wantErr: `page 1, direction 1: it has format character '\u200b'`,
+		},
+		{
+			name: "direction line separator",
+			list: core.List{
+				Items: []core.Item{{Page: "https://example.com/settings", Steps: []string{"a\u2028b"}}},
+			},
+			wantErr: `page 1, direction 1: it has line separator '\u2028'`,
+		},
+		{
+			name: "direction paragraph separator",
+			list: core.List{
+				Items: []core.Item{{Page: "https://example.com/settings", Steps: []string{"a\u2029b"}}},
+			},
+			wantErr: `page 1, direction 1: it has paragraph separator '\u2029'`,
+		},
+		{
+			name: "direction invalid UTF-8",
+			list: core.List{
+				Items: []core.Item{{Page: "https://example.com/settings", Steps: []string{"a\xff"}}},
+			},
+			wantErr: `page 1, direction 1: it has invalid UTF-8 byte '\xff'`,
+		},
+		{
+			name: "direction empty",
+			list: core.List{
+				Items: []core.Item{{Page: "https://example.com/settings", Steps: []string{"   "}}},
+			},
+			wantErr: "page 1, direction 1: it is empty",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			err := check.List(tc.list)
+			if tc.wantErr == "" {
+				if err != nil {
+					t.Fatalf("check.List() = %v, want nil", err)
+				}
+				return
+			}
+			if err == nil || err.Error() != tc.wantErr {
+				t.Fatalf("check.List() = %v, want %q", err, tc.wantErr)
+			}
+			for _, item := range tc.list.Items {
+				if item.Page != "" && strings.Contains(err.Error(), item.Page) {
+					t.Fatalf("error leaked raw page URL: %v", err)
+				}
+			}
+		})
+	}
+}

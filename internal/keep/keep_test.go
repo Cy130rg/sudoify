@@ -136,6 +136,60 @@ func TestRoundTripAndEmpty(t *testing.T) {
 	}
 }
 
+func TestRoundTripPageAndDo(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "state")
+	made := time.Now().UTC().Round(0)
+	want := core.List{
+		Title: "Protect main",
+		From:  "/srv/app",
+		Made:  made,
+		Items: []core.Item{
+			{
+				Page:  "https://example.com/settings",
+				Why:   "nobody can delete main",
+				Steps: []string{`Click "New ruleset"`, `Check: status is Active`},
+			},
+			{
+				Do:  "git push origin main",
+				Why: "send commit",
+			},
+		},
+	}
+
+	saved := core.List{
+		Title: want.Title,
+		From:  want.From,
+		Made:  want.Made,
+		Items: []core.Item{
+			{
+				Page:  want.Items[0].Page,
+				Why:   want.Items[0].Why,
+				Steps: append([]string(nil), want.Items[0].Steps...),
+			},
+			want.Items[1],
+		},
+	}
+
+	if err := keep.Save(dir, saved); err != nil {
+		t.Fatalf("Save error = %v", err)
+	}
+
+	// Mutating caller slice after Save must not affect stored data.
+	saved.Items[0].Steps[0] = "mutated after save"
+	saved.Items[0].Steps = append(saved.Items[0].Steps, "extra")
+
+	got, more, ok, err := keep.Next(dir)
+	if err != nil {
+		t.Fatalf("Next error = %v", err)
+	}
+	if !ok || more != 0 {
+		t.Fatalf("Next = (%v, %d), want (true, 0)", ok, more)
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("got list %+v, want %+v", got, want)
+	}
+}
+
 func TestModesUnderUmask(t *testing.T) {
 	for _, mask := range []int{0o000, 0o077} {
 		t.Run(string(rune('0'+mask>>6))+string(rune('0'+(mask>>3)&7))+string(rune('0'+mask&7)), func(t *testing.T) {

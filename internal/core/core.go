@@ -2,12 +2,22 @@ package core
 
 import "time"
 
-// Item is one command proposed for approval together with the reason it exists.
+// Item is one step proposed for approval together with the reason it exists:
+// either a shell command (Do) or a web page (Page) with ordered directions (Steps).
 type Item struct {
 	// Do is the exact command string shown to the person and passed to the shell.
 	Do string
-	// Why explains why the command is needed.
+	// Why explains why the step is needed.
 	Why string
+	// Page is an https URL to open in the browser when this item is a page step.
+	Page string
+	// Steps holds the ordered directions to tick off on Page.
+	Steps []string
+}
+
+// IsPage reports whether the item opens a web page instead of running a command.
+func (i Item) IsPage() bool {
+	return i.Page != ""
 }
 
 // List is a batch of commands presented together for one-by-one approval.

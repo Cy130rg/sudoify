@@ -18,6 +18,7 @@ import (
 	"sudoify/internal/picker"
 	cmdrun "sudoify/internal/run"
 	"sudoify/internal/settings"
+	"sudoify/internal/tellai"
 	"sudoify/internal/term"
 )
 
@@ -40,6 +41,9 @@ type deps struct {
 	runner       cmdrun.Runner
 	keepDir      string
 	settingsPath string
+	homeDir      string
+	progPath     string
+	euid         int
 	environ      func() []string
 	getwd        func() (string, error)
 	chdir        func(string) error
@@ -48,6 +52,11 @@ type deps struct {
 }
 
 func defaultDeps() deps {
+	home, _ := os.UserHomeDir()
+	var argv0 string
+	if len(os.Args) > 0 {
+		argv0 = os.Args[0]
+	}
 	return deps{
 		stdin:  os.Stdin,
 		stdout: os.Stdout,
@@ -63,6 +72,9 @@ func defaultDeps() deps {
 			Out: os.Stdout,
 			Err: os.Stderr,
 		},
+		homeDir:     home,
+		progPath:    tellai.ProgramPath(argv0, os.Getenv("PATH")),
+		euid:        os.Geteuid(),
 		environ:     os.Environ,
 		getwd:       os.Getwd,
 		chdir:       os.Chdir,
@@ -84,16 +96,15 @@ type parsedArgs struct {
 	version bool
 }
 
-func parseArgs(args []string) (parsedArgs, error) {
-	var out parsedArgs
+func newFlagSet(out *parsedArgs, listFlagSeen *bool) *flag.FlagSet {
 	var hasWhy bool
-	var listFlagSeen bool
+	var curIsPage bool
 
 	fs := flag.NewFlagSet("sudoify", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 
 	fs.Func("title", "title for the list", func(v string) error {
-		listFlagSeen = true
+		*listFlagSeen = true
 		out.title = v
 		return nil
 	})
@@ -101,37 +112,65 @@ func parseArgs(args []string) (parsedArgs, error) {
 		if v == "" {
 			return errors.New("--host must not be empty")
 		}
-		listFlagSeen = true
+		*listFlagSeen = true
 		out.host = v
 		return nil
 	})
 	fs.Func("do", "command to propose", func(v string) error {
-		listFlagSeen = true
+		*listFlagSeen = true
 		out.items = append(out.items, core.Item{Do: v})
 		hasWhy = false
+		curIsPage = false
 		return nil
 	})
-	fs.Func("why", "reason for the preceding --do", func(v string) error {
-		listFlagSeen = true
+	fs.Func("page", "web page address to open", func(v string) error {
+		if v == "" {
+			return errors.New("--page must not be empty")
+		}
+		*listFlagSeen = true
+		out.items = append(out.items, core.Item{Page: v})
+		hasWhy = false
+		curIsPage = true
+		return nil
+	})
+	fs.Func("why", "reason for the preceding --do or --page", func(v string) error {
+		*listFlagSeen = true
 		if len(out.items) == 0 {
-			return errors.New("--why requires a preceding --do")
+			return errors.New("--why requires a preceding --do or --page")
 		}
 		if hasWhy {
-			return errors.New("duplicate --why for the same --do")
+			return errors.New("duplicate --why for the same step")
 		}
 		out.items[len(out.items)-1].Why = v
 		hasWhy = true
+		return nil
+	})
+	fs.Func("step", "direction for the preceding --page", func(v string) error {
+		*listFlagSeen = true
+		if len(out.items) == 0 || !curIsPage {
+			return errors.New("--step requires a preceding --page")
+		}
+		out.items[len(out.items)-1].Steps = append(out.items[len(out.items)-1].Steps, v)
 		return nil
 	})
 	fs.BoolFunc("print", "print the list and run nothing", func(v string) error {
 		if v != "" && v != "true" && v != "false" && v != "1" && v != "0" {
 			return fmt.Errorf("invalid value %q for --print", v)
 		}
-		listFlagSeen = true
+		*listFlagSeen = true
 		out.print = v == "" || v == "true" || v == "1"
 		return nil
 	})
 	fs.BoolVar(&out.version, "version", false, "print version and exit")
+
+	return fs
+}
+
+func parseArgs(args []string) (parsedArgs, error) {
+	var out parsedArgs
+	var listFlagSeen bool
+
+	fs := newFlagSet(&out, &listFlagSeen)
 
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -168,11 +207,30 @@ func writeRefusal(w io.Writer, msg string) {
 }
 
 func writeUsage(w io.Writer) {
-	_, _ = fmt.Fprint(w, `Usage:
-  sudoify [--title T] [--host HOST] --do CMD [--why TEXT] ... [--print]
-  sudoify
-  sudoify --help
-  sudoify --version
+	_, _ = fmt.Fprint(w, `sudoify hands you your AI's commands as a list, each with its reason.
+Nothing runs until you press Enter on it.
+
+  sudoify                       open the next list that waits for you
+  sudoify --do CMD --why TEXT   make a list; from an AI it is kept for you
+  sudoify --version             print the version
+
+To make a list:
+  --title TEXT   a title for the list
+  --do CMD       a command, one --do for each
+  --page URL     a web page to open instead of a command (https only)
+  --step TEXT    what to do on that page, one --step for each thing
+  --why TEXT     the reason, after its --do or --page
+  --host HOST    run the whole list on that machine over ssh; not with --page
+  --print        show the list and run nothing
+
+Try it, this changes nothing:
+
+  sudoify --title "Try sudoify" \
+    --do "date" --why "shows the time" \
+    --do "df -h ~" --why "shows how much room is left" \
+    --page "https://example.com" --why "a step can be a web page" \
+    --step "Look at the page" \
+    --step "Come back here and press Enter"
 `)
 }
 
@@ -184,6 +242,16 @@ func printList(w io.Writer, list core.List) {
 		_, _ = fmt.Fprintf(w, "Host: %s\n", list.Host)
 	}
 	for i, item := range list.Items {
+		if item.IsPage() {
+			_, _ = fmt.Fprintf(w, "%d. web page: %s\n", i+1, item.Page)
+			if item.Why != "" {
+				_, _ = fmt.Fprintf(w, "   %s\n", item.Why)
+			}
+			for j, step := range item.Steps {
+				_, _ = fmt.Fprintf(w, "   %d. %s\n", j+1, step)
+			}
+			continue
+		}
 		_, _ = fmt.Fprintf(w, "%d. %s\n", i+1, item.Do)
 		if item.Why != "" {
 			_, _ = fmt.Fprintf(w, "   %s\n", item.Why)
@@ -228,7 +296,12 @@ func runNoArgs(ctx context.Context, d deps) int {
 		return exitFail
 	}
 	if !ok {
-		_, _ = fmt.Fprintln(d.stdout, "No lists waiting.")
+		_, _ = fmt.Fprintln(d.stdout, "No lists waiting. Your AI makes them; to try one yourself: sudoify --help")
+		if d.euid != 0 && keepDirMissing(dir) {
+			if !tellai.Offer(d.homeDir, d.progPath, d.stdin, d.stdout, d.stderr) {
+				return exitFail
+			}
+		}
 		return exitOK
 	}
 	if err := check.List(list); err != nil {
@@ -346,6 +419,11 @@ func keepList(list core.List, d deps) int {
 		}
 	}
 	return exitOK
+}
+
+func keepDirMissing(dir string) bool {
+	_, err := os.Lstat(dir)
+	return errors.Is(err, os.ErrNotExist)
 }
 
 func oneLine(s string) string {

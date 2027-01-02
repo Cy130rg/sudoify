@@ -23,7 +23,9 @@ sudo apt install ./sudoify_amd64.deb
 
 [Without root, arm64, checking the signature, updates, removing](docs/install.md)
 
-Then add these lines to your AI's instructions file (for Claude Code, `~/.claude/CLAUDE.md`):
+Then type `sudoify` in a terminal. Your AI doesn't know about sudoify yet, so `sudoify` offers to add a few lines to its instructions file. Press Enter to say yes. This works for Claude Code, agy and Grok, and nothing else in the file changes. After that, start a new session with your AI, because one that's already open won't see the new lines.
+
+If you use another AI, or sudoify doesn't ask, add these lines to the instructions file yourself (for Claude Code, `~/.claude/CLAUDE.md`):
 
 > When a step needs `sudo` or my own hands, don't paste commands. Run `sudoify --title "..." --do "COMMAND" --why "REASON"`, with one `--do` and `--why` per step, then ask me to type `sudoify` in a terminal. How to use it well: `GUIDE`.
 

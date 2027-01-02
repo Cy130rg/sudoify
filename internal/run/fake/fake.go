@@ -17,14 +17,20 @@ type Call struct {
 type Runner struct {
 	// Calls holds every item and host passed to Run in order.
 	Calls []Call
+	// OpenCalls holds every URL passed to Open in order.
+	OpenCalls []string
 	// AuthCalls counts calls to Auth.
 	AuthCalls int
 	// DeauthCalls counts calls to Deauth.
 	DeauthCalls int
 
-	// Optional error hooks.
+	// Optional error and channel hooks.
 	RunErr    error
 	RunErrs   []error
+	OpenErr   error
+	OpenErrs  []error
+	OpenCh    <-chan error
+	OpenChs   []<-chan error
 	AuthErr   error
 	DeauthErr error
 }
@@ -42,6 +48,27 @@ func (r *Runner) Run(ctx context.Context, item core.Item, host string) error {
 		return err
 	}
 	return r.RunErr
+}
+
+// Open appends rawURL to OpenCalls, returns the next error from OpenErrs (or
+// OpenErr), or returns the next channel from OpenChs (or OpenCh).
+func (r *Runner) Open(rawURL string) (<-chan error, error) {
+	r.OpenCalls = append(r.OpenCalls, rawURL)
+	if len(r.OpenErrs) > 0 {
+		err := r.OpenErrs[0]
+		r.OpenErrs = r.OpenErrs[1:]
+		if err != nil {
+			return nil, err
+		}
+	} else if r.OpenErr != nil {
+		return nil, r.OpenErr
+	}
+	if len(r.OpenChs) > 0 {
+		ch := r.OpenChs[0]
+		r.OpenChs = r.OpenChs[1:]
+		return ch, nil
+	}
+	return r.OpenCh, nil
 }
 
 // Auth increments AuthCalls and returns AuthErr.

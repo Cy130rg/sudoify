@@ -34,6 +34,26 @@ You have no terminal, so nothing runs. `sudoify` keeps the list and answers `Kep
 - `--host pat@office.example` runs the whole list on that machine over ssh. The first line on the person's screen starts with where the list will run, either `[here]` or `[on pat@office.example]`.
 - If you run `sudoify` on its own, it tells you how many lists are waiting.
 
+When a step happens in a browser instead of a shell, use `--page URL` with one `--step "TEXT"` per direction:
+
+```sh
+sudoify --title "Turn on two-factor sign-in" \
+  --page "https://example.com/settings" --why "protects the account with a second check" \
+  --step 'Open "Security"' \
+  --step 'Click "Turn on two-factor"' \
+  --step 'Check: the page shows Two-factor as On'
+```
+
+You may mix `--do` and `--page` in the same list. Do not combine `--page` with `--host`, and do not leave a `--page` without at least one `--step` or put a `--step` without a `--page` before it. Opening a page is not a yes to anything: the person still clicks themselves, and `sudoify` does not check whether they did.
+
+**How to write `--step` directions:**
+
+- One direction is one place on the page and starts with a verb.
+- Put the names of buttons and fields in quotes, exactly as the page writes them.
+- Make the last direction a check of what the page shows when it worked.
+
+**`--page` address rules:** it must start with `https://` and have a host, use only printable ASCII without spaces, be at most 2000 characters long, and have no user name before the host (`name@host`) and none of `\`, `'`, `"`, `` ` ``, `<`, or `>`. The same check runs again when a kept list is opened.
+
 On a Mac there is no `systemctl`. A list there can look like this:
 
 ```sh
@@ -59,13 +79,14 @@ sudoify --title "Keep this Mac awake on power" \
 
 If `sudoify` isn't installed yet, you'll find the steps in `install.md`, next to this page. Installing the package for Debian and Ubuntu needs root, and the other ways don't. The person should check the signature themselves. Once it's installed, do this:
 
-1. Try it with something harmless, such as `sudoify --title "A first try" --do "echo hello" --why "only prints a word"`. Then ask the person to type `sudoify` in a terminal and press Enter.
-2. Ask if they want a window to open by itself for each new list. If they do, put the command that opens their terminal into `~/.config/sudoify/settings.json`, for example `{"window_cmd": ["xterm", "-e", "sudoify"]}`. With Homebrew on Linux, write `/home/linuxbrew/.linuxbrew/bin/sudoify` in place of `sudoify` there. Without the full path no window opens, and nothing tells you that. On a Mac, write `{"window_cmd": ["open", "-a", "Terminal", "/opt/homebrew/bin/sudoify"]}`, which also needs the full path. On a Mac without Homebrew, use the path that `command -v sudoify` prints. Terminal keeps the window open when the list is done, and the person closes it.
-3. Offer to add these lines to their instructions file (for Claude Code, `~/.claude/CLAUDE.md`):
+1. Look at your instructions file (for Claude Code, `~/.claude/CLAUDE.md`). If it mentions `sudoify` already, go on with step 2. If it doesn't, ask the person to type `sudoify` in a terminal. It offers to add the lines below to the instructions files of Claude Code, agy and Grok, and the person presses Enter to say yes. Do this before you make any list, because `sudoify` no longer asks once a list has been kept. If you're another AI, or `sudoify` didn't ask, offer to add the lines yourself:
 
    > When a step needs `sudo` or my own hands, don't paste commands. Run `sudoify --title "..." --do "COMMAND" --why "REASON"`, with one `--do` and `--why` per step, then ask me to type `sudoify` in a terminal. How to use it well: `GUIDE`.
 
    `GUIDE` stands for the path to this page on your computer. The README lists it for each way to install.
+
+2. Try it with something harmless, such as `sudoify --title "A first try" --do "echo hello" --why "only prints a word"`. Then ask the person to type `sudoify` in a terminal and press Enter.
+3. Ask if they want a window to open by itself for each new list. If they do, put the command that opens their terminal into `~/.config/sudoify/settings.json`, for example `{"window_cmd": ["xterm", "-e", "sudoify"]}`. With Homebrew on Linux, write `/home/linuxbrew/.linuxbrew/bin/sudoify` in place of `sudoify` there. Without the full path no window opens, and nothing tells you that. On a Mac, write `{"window_cmd": ["open", "-a", "Terminal", "/opt/homebrew/bin/sudoify"]}`, which also needs the full path. On a Mac without Homebrew, use the path that `command -v sudoify` prints. Terminal keeps the window open when the list is done, and the person closes it.
 
 ## When something is wrong
 

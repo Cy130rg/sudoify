@@ -863,3 +863,539 @@ func TestRowsDoneCountOnlyCountsOK(t *testing.T) {
 		})
 	}
 }
+
+func samplePageList() core.List {
+	return core.List{
+		Title: "Guides: protect main",
+		From:  "/srv/guides",
+		Made:  time.Date(2026, 12, 31, 17, 20, 0, 0, time.UTC),
+		Items: []core.Item{
+			{
+				Page: "https://example.com/settings",
+				Why:  "nobody can delete main or push over it",
+				Steps: []string{
+					`Click "New ruleset", then "New branch ruleset"`,
+					`Type a name: main`,
+					`Set "Enforcement status" to Active`,
+					`Click "Add target", then "Include default branch"`,
+					`Make sure "Restrict deletions" and "Block force pushes" are ticked`,
+					`Click "Create" at the bottom`,
+					`Check: the list of rulesets shows main as Active`,
+				},
+			},
+			{
+				Do:  "git push origin main",
+				Why: "push changes",
+			},
+		},
+	}
+}
+
+func extractDirections(t *testing.T, lines []string) []string {
+	t.Helper()
+	idx := -1
+	for i, line := range lines {
+		if line == "On the page:" {
+			idx = i + 1
+			break
+		}
+	}
+	if idx < 0 {
+		t.Fatalf("missing %q header in %q", "On the page:", lines)
+	}
+	var out []string
+	for i := idx; i < len(lines); i++ {
+		if lines[i] == "" || strings.HasPrefix(lines[i], "Sent to your browser.") || strings.HasPrefix(lines[i], "The browser didn't start.") || strings.HasPrefix(lines[i], "Enter ") || strings.HasPrefix(lines[i], "r open page") || strings.HasPrefix(lines[i], "Step ") {
+			break
+		}
+		out = append(out, lines[i])
+	}
+	return out
+}
+
+func TestRowsScreen1AndScreen4PageKeys(t *testing.T) {
+	list := samplePageList()
+
+	t.Run("screen 1 pending page step", func(t *testing.T) {
+		screen, err := view.Rows(view.State{
+			List:     list,
+			Statuses: []core.Status{core.Pending, core.Pending},
+			Selected: 0,
+			Waiting:  0,
+		}, 24, 80)
+		if err != nil {
+			t.Fatalf("Rows error = %v", err)
+		}
+		if !screen.Fits {
+			t.Fatalf("Fits = false, want true; lines=%q", screen.Lines)
+		}
+		if len(screen.Lines) != 24 {
+			t.Fatalf("len(Lines) = %d, want 24", len(screen.Lines))
+		}
+		for i, line := range screen.Lines {
+			if w := displayWidth(line); w > 80 {
+				t.Fatalf("line %d width %d > 80: %q", i, w, line)
+			}
+		}
+		joined := strings.Join(screen.Lines, "\n")
+		for _, want := range []string{
+			"[here] Guides: protect main  0/2 done",
+			"Kept 2026-12-31 17:20 UTC | 0 more waiting | from /srv/guides",
+			">   1. web page: https://example.com/settings",
+			"    2. git push origin main",
+			"Why: nobody can delete main or push over it",
+			"On the page:",
+			`    1. Click "New ruleset", then "New branch ruleset"`,
+			`    7. Check: the list of rulesets shows main as Active`,
+			"Enter open page | s skip | j/k move | q quit",
+		} {
+			if !strings.Contains(joined, want) {
+				t.Fatalf("screen 1 missing %q:\n%s", want, joined)
+			}
+		}
+	})
+
+	t.Run("screen 4 completed list and skip note", func(t *testing.T) {
+		screen, err := view.Rows(view.State{
+			List:     list,
+			Statuses: []core.Status{core.OK, core.Pending},
+			Selected: 1,
+		}, 20, 80)
+		if err != nil {
+			t.Fatalf("Rows error = %v", err)
+		}
+		joined := strings.Join(screen.Lines, "\n")
+		for _, want := range []string{
+			"1/2 done",
+			"  ✓ 1. web page: https://example.com/settings",
+			">   2. git push origin main",
+			"Enter run | r rerun | s skip | e edit | j/k move | q quit",
+		} {
+			if !strings.Contains(joined, want) {
+				t.Fatalf("screen 4 done missing %q:\n%s", want, joined)
+			}
+		}
+
+		skipped, err := view.Rows(view.State{
+			List:     list,
+			Statuses: []core.Status{core.Skipped, core.Pending},
+			Selected: 1,
+			Note:     "Step 1 skipped after 2 of 7 directions.",
+		}, 20, 80)
+		if err != nil {
+			t.Fatalf("Rows error = %v", err)
+		}
+		sj := strings.Join(skipped.Lines, "\n")
+		for _, want := range []string{
+			"  – 1. web page: https://example.com/settings",
+			"Step 1 skipped after 2 of 7 directions.",
+		} {
+			if !strings.Contains(sj, want) {
+				t.Fatalf("screen 4 skipped missing %q:\n%s", want, sj)
+			}
+		}
+	})
+
+	t.Run("screen 4 finished or skipped page chosen again", func(t *testing.T) {
+		for _, st := range []core.Status{core.OK, core.Skipped} {
+			screen, err := view.Rows(view.State{
+				List:     list,
+				Statuses: []core.Status{st, core.Pending},
+				Selected: 0,
+			}, 24, 80)
+			if err != nil {
+				t.Fatalf("Rows error = %v", err)
+			}
+			gotKeys := screen.Lines[len(screen.Lines)-1]
+			wantKeys := "r open page again | s skip | j/k move | q quit"
+			if gotKeys != wantKeys {
+				t.Fatalf("status %v keys = %q, want %q", st, gotKeys, wantKeys)
+			}
+		}
+	})
+}
+
+func TestPageRowsScreens2And3And5(t *testing.T) {
+	list := samplePageList()
+
+	t.Run("screen 2 right after Enter", func(t *testing.T) {
+		screen, err := view.PageRows(view.PageState{
+			List:     list,
+			Statuses: []core.Status{core.Pending, core.Pending},
+			Item:     0,
+			Current:  0,
+		}, 20, 80)
+		if err != nil {
+			t.Fatalf("PageRows error = %v", err)
+		}
+		if !screen.Fits {
+			t.Fatalf("Fits = false, want true; lines=%q", screen.Lines)
+		}
+		if len(screen.Lines) != 20 {
+			t.Fatalf("len(Lines) = %d, want 20", len(screen.Lines))
+		}
+		joined := strings.Join(screen.Lines, "\n")
+		for _, want := range []string{
+			"[here] Guides: protect main  0/2 done",
+			"https://example.com/settings",
+			"Why: nobody can delete main or push over it",
+			"On the page:",
+			`>   1. Click "New ruleset", then "New branch ruleset"`,
+			`    2. Type a name: main`,
+			"Sent to your browser. Nothing there? Open the address above yourself.",
+			"Enter done, next | k back | r open page again | s skip | q quit",
+		} {
+			if !strings.Contains(joined, want) {
+				t.Fatalf("screen 2 missing %q:\n%s", want, joined)
+			}
+		}
+	})
+
+	t.Run("screen 3 two done", func(t *testing.T) {
+		screen, err := view.PageRows(view.PageState{
+			List:     list,
+			Statuses: []core.Status{core.Pending, core.Pending},
+			Item:     0,
+			Current:  2,
+		}, 20, 80)
+		if err != nil {
+			t.Fatalf("PageRows error = %v", err)
+		}
+		joined := strings.Join(screen.Lines, "\n")
+		for _, want := range []string{
+			`  ✓ 1. Click "New ruleset", then "New branch ruleset"`,
+			`  ✓ 2. Type a name: main`,
+			`>   3. Set "Enforcement status" to Active`,
+			`    4. Click "Add target", then "Include default branch"`,
+			"Enter done, next | k back | r open page again | s skip | q quit",
+		} {
+			if !strings.Contains(joined, want) {
+				t.Fatalf("screen 3 missing %q:\n%s", want, joined)
+			}
+		}
+	})
+
+	t.Run("screen 3 last direction keys line", func(t *testing.T) {
+		screen, err := view.PageRows(view.PageState{
+			List:     list,
+			Statuses: []core.Status{core.Pending, core.Pending},
+			Item:     0,
+			Current:  6,
+		}, 20, 80)
+		if err != nil {
+			t.Fatalf("PageRows error = %v", err)
+		}
+		joined := strings.Join(screen.Lines, "\n")
+		for _, want := range []string{
+			`  ✓ 6. Click "Create" at the bottom`,
+			`>   7. Check: the list of rulesets shows main as Active`,
+			"Sent to your browser. Nothing there? Open the address above yourself.",
+			"Enter all done | k back | r open page again | s skip | q quit",
+		} {
+			if !strings.Contains(joined, want) {
+				t.Fatalf("screen 3 last missing %q:\n%s", want, joined)
+			}
+		}
+	})
+
+	t.Run("screen 5 browser failed to start", func(t *testing.T) {
+		screen, err := view.PageRows(view.PageState{
+			List:       list,
+			Statuses:   []core.Status{core.Pending, core.Pending},
+			Item:       0,
+			Current:    0,
+			OpenFailed: true,
+		}, 20, 80)
+		if err != nil {
+			t.Fatalf("PageRows error = %v", err)
+		}
+		if !screen.Fits {
+			t.Fatalf("Fits = false, want true")
+		}
+		if got, want := screen.Lines[len(screen.Lines)-2], "The browser didn't start. Open the address above yourself."; got != want {
+			t.Fatalf("note = %q, want %q", got, want)
+		}
+		if strings.Contains(strings.Join(screen.Lines, "\n"), "Sent to your browser.") {
+			t.Fatalf("screen 5 must not contain sent note")
+		}
+	})
+}
+
+func TestScreen6TooSmallForPageAndDirections(t *testing.T) {
+	list := samplePageList()
+	list.Items[0].Page = "https://example.com/secret-path-token"
+
+	t.Run("list too small hides page URL", func(t *testing.T) {
+		screen, err := view.Rows(view.State{
+			List:     list,
+			Statuses: []core.Status{core.Pending, core.Pending},
+			Selected: 0,
+		}, 10, 80)
+		if err != nil {
+			t.Fatalf("Rows error = %v", err)
+		}
+		if screen.Fits {
+			t.Fatalf("Fits = true, want false; lines=%q", screen.Lines)
+		}
+		all := strings.Join(screen.Lines, "\n")
+		if strings.Contains(all, "secret-path-token") {
+			t.Fatalf("list leaked URL when too small:\n%s", all)
+		}
+		want := ">   1. (too long to show whole here: make the window larger, or skip it)"
+		if !strings.Contains(all, want) {
+			t.Fatalf("screen missing %q:\n%s", want, all)
+		}
+		if strings.Contains(all, "On the page:") {
+			t.Fatalf("screen must not show partial directions:\n%s", all)
+		}
+	})
+
+	t.Run("directions too small shows resize note", func(t *testing.T) {
+		for _, rows := range []int{1, 2, 3, 5, 10} {
+			screen, err := view.PageRows(view.PageState{
+				List:     list,
+				Statuses: []core.Status{core.Pending, core.Pending},
+				Item:     0,
+				Current:  0,
+			}, rows, 80)
+			if err != nil {
+				t.Fatalf("PageRows(%d, 80) error = %v", rows, err)
+			}
+			if screen.Fits {
+				t.Fatalf("PageRows(%d, 80) Fits = true, want false", rows)
+			}
+			if len(screen.Lines) > rows {
+				t.Fatalf("PageRows(%d, 80) len(Lines) = %d > %d", rows, len(screen.Lines), rows)
+			}
+			all := strings.Join(screen.Lines, "\n")
+			if !strings.Contains(all, "Make the window larger to see every direction.") {
+				t.Fatalf("PageRows(%d, 80) missing resize note:\n%s", rows, all)
+			}
+			for i, line := range screen.Lines {
+				if w := displayWidth(line); w > 80 {
+					t.Fatalf("line %d width %d > 80: %q", i, w, line)
+				}
+			}
+		}
+	})
+}
+
+func TestScreen7WrapDirectionsConsistentAcrossScreens(t *testing.T) {
+	longStep := `Under "Target branches", click "Add target", then "Include default branch", and leave the other targets as they are`
+	longWord := strings.Repeat("abcdefghij", 10) // 100 chars, longer than cols=75
+	list := core.List{
+		Title: "Wrap",
+		Items: []core.Item{{
+			Page:  "https://example.com/settings",
+			Why:   "check wrap",
+			Steps: []string{"First", "Second", longStep, longWord},
+		}},
+	}
+	cols := 75
+
+	// Screen 1
+	s1, err := view.Rows(view.State{
+		List:     list,
+		Statuses: []core.Status{core.Pending},
+		Selected: 0,
+	}, 30, cols)
+	if err != nil || !s1.Fits {
+		t.Fatalf("Rows = (%+v, %v), want Fits=true", s1.Fits, err)
+	}
+	// Screen 2 (current = 0)
+	s2, err := view.PageRows(view.PageState{
+		List:     list,
+		Statuses: []core.Status{core.Pending},
+		Item:     0,
+		Current:  0,
+	}, 30, cols)
+	if err != nil || !s2.Fits {
+		t.Fatalf("PageRows(cur=0) = (%+v, %v), want Fits=true", s2.Fits, err)
+	}
+	// Screen 3 (current = 3 -> longStep is ticked with ✓)
+	s3, err := view.PageRows(view.PageState{
+		List:     list,
+		Statuses: []core.Status{core.Pending},
+		Item:     0,
+		Current:  3,
+	}, 30, cols)
+	if err != nil || !s3.Fits {
+		t.Fatalf("PageRows(cur=3) = (%+v, %v), want Fits=true", s3.Fits, err)
+	}
+
+	// Screen 3 with longStep current (>)
+	s3Cur, err := view.PageRows(view.PageState{
+		List:     list,
+		Statuses: []core.Status{core.Pending},
+		Item:     0,
+		Current:  2,
+	}, 30, cols)
+	if err != nil || !s3Cur.Fits {
+		t.Fatalf("PageRows(cur=2) = (%+v, %v), want Fits=true", s3Cur.Fits, err)
+	}
+
+	for name, sc := range map[string]view.Screen{"s1": s1, "s2": s2, "s3": s3, "s3Cur": s3Cur} {
+		for i, line := range sc.Lines {
+			if w := displayWidth(line); w > cols {
+				t.Fatalf("%s line %d width %d > %d: %q", name, i, w, cols, line)
+			}
+		}
+	}
+
+	// Check wrap identity across all four screens by stripping prefixes.
+	stripDir := func(lines []string, prefix string) string {
+		if len(lines) == 0 {
+			return ""
+		}
+		var b strings.Builder
+		b.WriteString(strings.TrimPrefix(lines[0], prefix))
+		indent := strings.Repeat(" ", 7) // 4 mark + len("3. ")
+		for _, l := range lines[1:] {
+			if !strings.HasPrefix(l, indent) {
+				t.Fatalf("continuation line missing %d-space indent: %q", len(indent), l)
+			}
+			b.WriteString(strings.TrimPrefix(l, indent))
+		}
+		return b.String()
+	}
+
+	d1 := extractDirections(t, s1.Lines)
+	d2 := extractDirections(t, s2.Lines)
+	d3 := extractDirections(t, s3.Lines)
+	d3Cur := extractDirections(t, s3Cur.Lines)
+
+	if len(d1) != len(d2) || len(d1) != len(d3) || len(d1) != len(d3Cur) {
+		t.Fatalf("line counts differ across screens: s1=%d s2=%d s3=%d s3Cur=%d", len(d1), len(d2), len(d3), len(d3Cur))
+	}
+
+	// Verify step 3 (index 2 in d*) lines match word-for-word after the mark.
+	sliceStep3 := func(dirs []string) []string {
+		return dirs[2 : len(dirs)-2]
+	}
+	p1 := sliceStep3(d1)
+	p2 := sliceStep3(d2)
+	p3 := sliceStep3(d3)
+	p3Cur := sliceStep3(d3Cur)
+
+	if len(p1) < 2 {
+		t.Fatalf("expected long direction to wrap into >=2 lines, got %q", p1)
+	}
+	if !strings.HasSuffix(p1[0], " ") {
+		t.Fatalf("wrapped line must keep trailing space: %q", p1[0])
+	}
+	if !strings.HasPrefix(p1[1], "       ") {
+		t.Fatalf("continuation line must start under text (7 spaces): %q", p1[1])
+	}
+	if got := stripDir(p1, "    3. "); got != longStep {
+		t.Fatalf("s1 reconstructed = %q, want %q", got, longStep)
+	}
+	if got := stripDir(p2, "    3. "); got != longStep {
+		t.Fatalf("s2 reconstructed = %q, want %q", got, longStep)
+	}
+	if got := stripDir(p3, "  ✓ 3. "); got != longStep {
+		t.Fatalf("s3 reconstructed = %q, want %q", got, longStep)
+	}
+	if got := stripDir(p3Cur, ">   3. "); got != longStep {
+		t.Fatalf("s3Cur reconstructed = %q, want %q", got, longStep)
+	}
+	for i := 1; i < len(p1); i++ {
+		if p1[i] != p2[i] || p1[i] != p3[i] || p1[i] != p3Cur[i] {
+			t.Fatalf("continuation line %d differs: %q / %q / %q / %q", i, p1[i], p2[i], p3[i], p3Cur[i])
+		}
+	}
+
+	// Overlong word is cut without losing any characters.
+	w1 := d1[len(d1)-2:]
+	if got := stripDir(w1, "    4. "); got != longWord {
+		t.Fatalf("overlong word reconstructed = %q, want %q", got, longWord)
+	}
+
+	// Exact width check: at cols=20 with a 12-char word, markSlotWidth=5 leaves
+	// maxW = 20 - (5 + 3) = 12, so "  ✓ 1. " (width 8) + 12 chars == 20 (fits).
+	// If markSlotWidth were 4, maxW would be 13 and a 13-char word would render
+	// with width 8 + 13 = 21 > 20 when ticked.
+	exactList := core.List{
+		Title: "ExactWidth",
+		Items: []core.Item{{
+			Page:  "https://example.com/settings",
+			Why:   "exact",
+			Steps: []string{"1234567890123", "done"},
+		}},
+	}
+	exactTicked, err := view.PageRows(view.PageState{
+		List:     exactList,
+		Statuses: []core.Status{core.Pending},
+		Item:     0,
+		Current:  1,
+	}, 20, 20)
+	if err != nil || !exactTicked.Fits {
+		t.Fatalf("exactTicked = (%+v, %v), want Fits=true", exactTicked.Fits, err)
+	}
+	for i, line := range exactTicked.Lines {
+		if w := displayWidth(line); w > 20 {
+			t.Fatalf("exactTicked line %d width %d > 20: %q", i, w, line)
+		}
+	}
+}
+
+func TestPageRowsDropsBlankLinesWhenRowsAreTight(t *testing.T) {
+	for _, kept := range []bool{false, true} {
+		list := samplePageList()
+		if !kept {
+			list.Made = time.Time{}
+		}
+		// Find the smallest row count where Rows fits.
+		minRows := 0
+		for rows := 1; rows <= 40; rows++ {
+			sc, err := view.Rows(view.State{
+				List:     list,
+				Statuses: []core.Status{core.Pending, core.Pending},
+				Selected: 0,
+			}, rows, 80)
+			if err != nil {
+				t.Fatalf("Rows error = %v", err)
+			}
+			if sc.Fits {
+				minRows = rows
+				break
+			}
+		}
+		if minRows == 0 {
+			t.Fatalf("kept=%v: Rows never fit up to 40 rows", kept)
+		}
+		// PageRows must also fit at exact minRows.
+		for extra := 0; extra <= 4; extra++ {
+			rows := minRows + extra
+			ps, err := view.PageRows(view.PageState{
+				List:     list,
+				Statuses: []core.Status{core.Pending, core.Pending},
+				Item:     0,
+				Current:  0,
+			}, rows, 80)
+			if err != nil {
+				t.Fatalf("PageRows error = %v", err)
+			}
+			if !ps.Fits {
+				t.Fatalf("kept=%v rows=%d (minRows=%d): PageRows Fits = false, want true", kept, rows, minRows)
+			}
+			if len(ps.Lines) != rows {
+				t.Fatalf("kept=%v rows=%d: len(Lines) = %d", kept, rows, len(ps.Lines))
+			}
+		}
+	}
+}
+
+func TestPageRowsInvalidInput(t *testing.T) {
+	list := core.List{
+		Title: "Only do",
+		Items: []core.Item{{Do: "echo hi"}},
+	}
+	sc, err := view.PageRows(view.PageState{List: list, Item: 0}, 20, 80)
+	if err != nil || sc.Fits || len(sc.Lines) != 0 {
+		t.Fatalf("PageRows on non-page item = (%+v, %v), want empty Fits=false", sc, err)
+	}
+	sc, err = view.PageRows(view.PageState{List: samplePageList(), Item: 0}, 0, 80)
+	if err != nil || sc.Fits || len(sc.Lines) != 0 {
+		t.Fatalf("PageRows rows=0 = (%+v, %v), want empty Fits=false", sc, err)
+	}
+}

@@ -21,7 +21,9 @@ Kept 3 command(s). Ask the person to run "sudoify" in a terminal.
 
 When you type `sudoify` in a terminal, the oldest waiting list opens. If `sudoify` is called on its own without a terminal, it prints how many lists are waiting.
 
-To tell your AI how to use it, add these lines to its instructions file:
+Your AI only uses `sudoify` if its instructions file mentions it. Until the first list has been kept on your computer, `sudoify` offers to take care of that. Type `sudoify` in a terminal: it shows the lines below and the instructions files of Claude Code, agy and Grok that don't mention it yet, and asks `Add it? [Y/n]`. Press Enter to say yes. The lines go at the end of each file, and nothing else in it changes. Then start a new session with your AI, because one that's already open won't see them.
+
+If you use another AI, or `sudoify` doesn't ask, add the lines to its instructions file yourself:
 
 > When a step needs `sudo` or my own hands, don't paste commands. Run `sudoify --title "..." --do "COMMAND" --why "REASON"`, with one `--do` and `--why` per step, then ask me to type `sudoify` in a terminal. How to use it well: `GUIDE`.
 
@@ -37,6 +39,32 @@ sudoify --title "Restart the app" --host pat@office.example \
 ```
 
 The first line of the screen then begins with `[on pat@office.example]` instead of `[here]`.
+
+## `--page`
+
+When a step happens in a web browser, use `--page` instead of `--do`, followed by one `--step` for each direction to follow on that page:
+
+```sh
+sudoify --title "Turn on two-factor sign-in" \
+  --page "https://example.com/settings" --why "protects the account with a second check" \
+  --step 'Open "Security"' \
+  --step 'Click "Turn on two-factor"' \
+  --step 'Check: the page shows Two-factor as On'
+```
+
+You can mix `--do` and `--page` in the same list, but `--page` cannot be combined with `--host`.
+
+Press `Enter` to open the page in your browser (`xdg-open` on Linux, `/usr/bin/open` on a Mac) and move to the directions screen. `sudoify` does not wait for the browser to close. Opening a page is not a yes to anything: you still read the page and click yourself.
+
+On the directions screen:
+
+- `Enter` ticks the current direction and moves to the next one (the last `Enter` marks the step done and returns to the list).
+- `k` or `Up` goes back one direction.
+- `r` opens the page again.
+- `s` skips the step and notes how many directions you completed.
+- `q` or `Esc` quits without marking the step done.
+
+The address must start with `https://`, have a host, use only printable ASCII without spaces, be at most 2000 characters long, and contain no user name before the host (`name@host`) and none of `\`, `'`, `"`, `` ` ``, `<`, or `>`.
 
 ## `--print`
 
@@ -86,6 +114,7 @@ Terminal keeps the window open when the list is done, so close it yourself. If y
 
 - What you see is what runs. sudoify refuses a command that could hide text.
 - It doesn't judge whether a command is safe or sensible. Read each one before you press Enter.
+- Opening a page is not a yes to anything: you still click yourself on the page, and `sudoify` doesn't check whether you did.
 - sudo asks you to confirm the way it always does on your machine, with a password, a key or a fingerprint. sudoify never sees it.
 - After sudo has let you in, it may not ask again for some minutes, even for a later command in the list.
 - sudoify keeps no record of what ran, and it doesn't tell the AI what happened.
